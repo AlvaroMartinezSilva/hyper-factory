@@ -2,3 +2,7 @@
 research/sources/
 # Local test inputs and generated outputs may contain user data.
 .local/
+
+# Local Python tooling for tests.
+tools/.venv/
+__pycache__/

@@ -11,3 +11,7 @@ Target is Factorio 2.1, subject to pinning a specific game, DLC, and mod set for
 Factorio 2.1.25 is installed on the development machine. Isolated scenarios exercise a small standalone graph engine, energy interfaces, fluid operations, a native lab, planner interface availability, Pyanodons prototype loading, blueprint tags and a proposed spoilage freeze policy. See [progress](docs/PROGRESS.md) and each linked experiment for actual results and limitations. The user requested that items stop aging while inside the machine; this differs intentionally from normal game behavior. These experiments do not constitute a playable mod.
 
 For the basic entity and spoilage scenarios, run `./poc/entity/run.ps1 -FactorioExe "<path to factorio.exe>"` and `./poc/spoilage/run.ps1 -FactorioExe "<path to factorio.exe>"`. Each run preserves its own isolated artifacts.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party mods referenced in research (Pyanodons, Factory Planner, Super Factory and others) keep their own licenses and are not included in this repository.
