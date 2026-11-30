@@ -1,0 +1,12 @@
+script.on_event(defines.events.on_tick, function()
+  local player = game.get_player(1)
+  assert(player, "test player missing")
+  assert(remote.interfaces["fp-interface"], "Factory Planner interface missing")
+  assert(remote.interfaces["fp-interface"].export_current_factory, "export missing")
+  local result = remote.call("fp-interface", "export_current_factory", player.index)
+  local missing = remote.call("fp-interface", "export_current_factory", 65536)
+  assert(missing == nil, "missing player must return nil")
+  log("HYPER_PLANNER_POC result_type=" .. type(result))
+  if result then log("HYPER_PLANNER_POC class=" .. tostring(result.class)) end
+  script.finish_test(true)
+end)

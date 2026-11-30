@@ -16,3 +16,7 @@
 6. Py TURD changes, a scripted entity, large beacon and spoilage fixture against native behavior.
 
 Record executable build, mod checksums, commands, saves, expected and observed behavior, including failures. None has run yet.
+
+## Factorio 2.1 correction (observed)
+
+The former `LuaEntity.fluidbox` / `LuaFluidBox` runtime API is removed in 2.1; use the current entity fluid methods and check actual return records. See [the executed fluid experiment](POC_FLUID.md). Do not rely on 2.0 examples. The electric experiment shows that runtime setting units require careful verification before drawing conclusions; see [energy results](POC_ENERGY.md).

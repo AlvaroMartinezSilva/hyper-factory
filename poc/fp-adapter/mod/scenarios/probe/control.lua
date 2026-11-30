@@ -1,0 +1,22 @@
+local adapter=require("__hyper-fp-adapter-poc__/adapter")
+local function copy(t) if type(t)~="table" then return t end local o={} for k,v in pairs(t) do o[k]=copy(v) end return o end
+local function rejected(fn,label) local ok=pcall(fn); assert(not ok,label .. " accepted") end
+script.on_event(defines.events.on_tick,function(event)
+ if event.tick~=10 then return end
+ local p=assert(game.get_player(1)); assert(remote.call("hyper-fixture-helper","create",p.index))
+ local f=assert(remote.call("fp-interface","export_current_factory",p.index))
+ local parsed=adapter.parse("2.1.22",f)
+ assert(parsed.recipe=="iron-gear-wheel" and parsed.machine.name=="assembling-machine-3" and parsed.machine.amount==12)
+ assert(parsed.machine.modules[1].name=="speed-module" and parsed.machine.modules[1].count==2)
+ assert(parsed.beacon and parsed.beacon.coverage==1 and parsed.beacon.ratio==0.25 and parsed.beacon.modules[1].count==2)
+ assert(parsed.products["iron-gear-wheel"]==60 and parsed.inputs["iron-plate"]==120 and parsed.inputs["custom-electric-power"]==17340000)
+ rejected(function() adapter.parse("2.1.21",f) end,"wrong version")
+ rejected(function() local x=copy(f); x.top_floor.lines[1].recipe.proto.name="unsupported"; adapter.parse("2.1.22",x) end,"recipe")
+ rejected(function() local x=copy(f); x.top_floor.lines[1].machine.quality_proto.name="rare"; adapter.parse("2.1.22",x) end,"quality")
+ rejected(function() local x=copy(f); x.top_floor.lines[1].machine.module_set.modules[1].proto.name="productivity-module"; adapter.parse("2.1.22",x) end,"module")
+ rejected(function() local x=copy(f); x.top_floor.lines[1].beacon.proto.name="py-beacon"; adapter.parse("2.1.22",x) end,"beacon")
+ rejected(function() local x=copy(f); x.top_floor.lines[3]=x.top_floor.lines[1]; adapter.parse("2.1.22",x) end,"sparse lines")
+ rejected(function() local x=copy(f); x.top_floor.lines[1].machine.unexpected=1; adapter.parse("2.1.22",x) end,"unknown machine field")
+ log("HYPER_FP_ADAPTER real export and rejection assertions passed")
+ script.finish_test(true)
+end)

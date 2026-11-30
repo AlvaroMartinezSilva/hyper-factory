@@ -20,3 +20,5 @@ Retrieved 2026-11-30 as shallow upstream branch checkouts for inspection, not ve
 | pyrawores | 8c5fe2a5069b7f67f4efca53cfffce8714c2af43 | https://github.com/pyanodon/pyrawores.git |
 | factory-modeller | db10f729e74873d427be64e9cad5a54af830000e | https://github.com/HabubusBabubus/factory-modeller |
 | factorissimo-3 | 343a17b8dc14222276661c2b9edf0a9f0e884904 | https://git.gay/reowned-factorio-mods/factorissimo-3-notnotmelon |
+
+The installed Super Factory 1.0.2 release was extracted separately for inspection under `research/sources/super-factory-release-1.0.2/`; its original ZIP SHA-256 is `a71800119b6fa14dd22e6cc5ab285b735b230c99cc2f18661b586aa4af68c3d4`. The [portal](https://mods.factorio.com/mod/super-factory) lists MIT and no source URL.

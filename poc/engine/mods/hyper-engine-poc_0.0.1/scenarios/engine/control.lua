@@ -1,0 +1,36 @@
+local engine = require("__hyper-engine-poc__/engine")
+local function equal(actual, expected, message)
+  assert(actual == expected, message .. ": expected " .. expected .. ", got " .. tostring(actual))
+end
+local function state(items, limits, energy) return {inventory=items, capacity=limits, energy=energy} end
+local function run()
+  local recipe={{inputs={ore=3}, outputs={plate=2, slag=1}, energy=4}}
+  local limits={ore=10,plate=4,slag=2}
+  local s=state({ore=6,plate=0,slag=0},limits,8)
+  equal(engine.step(s,recipe),1,"first batch"); equal(s.inventory.ore,3,"input paid"); equal(s.inventory.plate,2,"product"); equal(s.inventory.slag,1,"byproduct"); equal(s.energy,4,"energy paid")
+  equal(engine.step(s,recipe),1,"second batch"); equal(s.inventory.ore,0,"input exhausted"); equal(s.energy,0,"energy exhausted")
+  equal(engine.step(s,recipe),0,"empty input"); equal(s.inventory.plate,4,"no free production")
+  local blocked=state({ore=3,plate=3,slag=0},limits,8)
+  equal(engine.step(blocked,recipe),0,"blocked output"); equal(blocked.inventory.ore,3,"blocked input preserved"); equal(blocked.energy,8,"blocked energy preserved"); equal(blocked.inventory.slag,0,"blocked byproduct preserved")
+  local shortage=state({ore=2,plate=0,slag=0},limits,8)
+  equal(engine.step(shortage,recipe),0,"insufficient input"); equal(shortage.energy,8,"shortage energy preserved")
+  local no_power=state({ore=3,plate=0,slag=0},limits,3)
+  equal(engine.step(no_power,recipe),0,"insufficient energy"); equal(no_power.inventory.ore,3,"brownout input preserved")
+  local cycle={{inputs={a=1},outputs={b=1},energy=1},{inputs={b=1},outputs={a=1},energy=1}}
+  local empty=state({a=0,b=0},{a=1,b=1},10)
+  equal(engine.step(empty,cycle),0,"unseeded cycle"); equal(empty.energy,10,"unseeded energy")
+  local seeded=state({a=1,b=0},{a=1,b=1},3)
+  equal(engine.step(seeded,cycle),2,"seeded cycle"); equal(seeded.inventory.a,1,"cycle seed preserved"); equal(seeded.inventory.b,0,"cycle balance"); equal(seeded.energy,1,"cycle energy")
+  equal(engine.step(seeded,cycle),1,"partial cycle on low energy"); equal(seeded.inventory.a,0,"partial seed moved"); equal(seeded.inventory.b,1,"partial work retained"); equal(seeded.energy,0,"partial energy")
+  local same=state({a=2},{a=2},1)
+  equal(engine.step(same,{{inputs={a=1},outputs={a=1},energy=1}}),1,"same input output capacity")
+  equal(same.inventory.a,2,"same item balance")
+  local invalid=pcall(function() engine.step(state({a=0},{a=1},1),{{inputs={},outputs={a=1},energy=0}}) end)
+  assert(not invalid,"free resource process rejected")
+  local hole = pcall(function() engine.step(state({a=1},{a=1},1), {[1]=cycle[1], [3]=cycle[2]}) end)
+  assert(not hole, "sparse process lists must be rejected")
+  local named = pcall(function() engine.step(state({a=1},{a=1},1), {unexpected=cycle[1]}) end)
+  assert(not named, "non-array process keys must be rejected")
+  log("HYPER_ENGINE tests passed: transactions, shortages, blocked outputs, energy, seeded and unseeded cycles, invalid free input")
+end
+script.on_init(function() run(); script.finish_test(true) end)

@@ -1,0 +1,1 @@
+{"name":"hf-py-modules-poc","version":"0.0.1","title":"Hyper Factory Py Modules Experiment","author":"Hyper Factory","factorio_version":"2.1","dependencies":["base >= 2.1.25", "pyalienlife >= 3.1.9", "pyalternativeenergy >= 3.2.12"]}

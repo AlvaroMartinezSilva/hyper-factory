@@ -1,0 +1,27 @@
+local function run()
+ local tank = game.surfaces[1].create_entity{name="storage-tank",position={0,0},force="player"}
+ assert(tank and tank.valid,"tank creation failed")
+ local capacity=tank.get_fluid_capacity(1)
+ local ports=tank.get_fluid_box_pipe_connections(1)
+ log(string.format("HF_FLUID capacity=%.2f ports=%d",capacity,#ports))
+ local n1=tank.add_fluid(1,{name="water",amount=100,temperature=20})
+ local n2=tank.add_fluid(1,{name="water",amount=100,temperature=80})
+ local mixed=tank.get_fluid(1)
+ log(string.format("HF_FLUID mix inserted1=%.4f inserted2=%.4f amount=%.4f temp=%.4f",n1,n2,mixed.amount,mixed.temperature))
+ assert(n1==100 and n2==100 and math.abs(mixed.amount-200)<0.001,"bad inserted amount")
+ assert(math.abs(mixed.temperature-50)<0.001,"unexpected mixed temperature")
+ local wrong=tank.add_fluid(1,{name="crude-oil",amount=100,temperature=25})
+ assert(wrong==0,"different fluids mixed")
+ local inserted=tank.add_fluid(1,{name="water",amount=1000000,temperature=50})
+ local after=tank.get_fluid(1).amount
+ log(string.format("HF_FLUID incompatible=%.4f before=200 inserted=%.4f after=%.4f",wrong,inserted,after))
+ assert(inserted>0 and inserted<1000000 and math.abs(after-200-inserted)<0.01,"capacity accounting failed")
+ local removed=tank.remove_fluid(1,1000000)
+ log(string.format("HF_FLUID removed=%.4f temp=%.4f remaining=%s",removed.amount,removed.temperature,tostring(tank.get_fluid(1))))
+ assert(math.abs(removed.amount-after)<0.01 and tank.get_fluid(1)==nil,"remove accounting failed")
+end
+script.on_init(function()
+ local ok,err=pcall(run)
+ if not ok then log("HF_FLUID ERROR "..tostring(err)) end
+ script.finish_test(ok)
+end)

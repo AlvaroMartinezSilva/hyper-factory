@@ -1,0 +1,17 @@
+# Native laboratory feasibility experiment
+
+Executed 2026-11-30 on Factorio 2.1.25 build 88022, Space Age active, isolated mod and write-data directories. No user saves, settings or mod directories were touched. The [scenario](../poc/research-lab/mods/hyper-research-poc_0.0.1/scenarios/lab4/control.lua) uses two separate forces, each with a native lab and a purpose-built technology costing ten units of one red science pack at one second per unit. Two packs were inserted via Lua into each lab. One lab had two productivity-module-3 modules and the other no modules. Script directly refilled each lab's electric buffer every tick: this intentionally provides free test power and **does not** validate electricity accounting.
+
+## Observations
+
+At tick 300 the plain lab consumed two packs and reached 20% progress; the productivity lab consumed two packs and reached 24%. The latter was slower initially: at tick 120 its progress was 16.8%, versus 20% without modules; by tick 300 it reached 24%. Empty science inventories left progress unchanged until refill. The script cancelled technology A and started otherwise identical technology B at tick 300; B started at 0%. Without packs, progress stayed at 0 through tick 420. After two more packs were supplied, both advanced to the same respective 20% and 24% at tick 600. Cancelling B and reselecting A restored its previous 20% and 24% progress respectively. Assertions on these results passed; Factorio reported `Test passed at tick 601`.
+
+Two exploratory variants failed and are retained for evidence: `LuaForce.current_research` is read-only, and `crafting_progress` cannot be read from a lab. The tested scenario uses `cancel_current_research` and `add_research`; those calls are test controls, not proposed behavior for automatically overriding a player's research selection.
+
+## Implications and limits
+
+A real native lab fed by script can advance research and receive native module effects; shortage and research switching behaved as observed in this deliberately small fixture. This is not a compressed implementation: one native lab per represented lab would retain active entities; aggregating thousands into one lab cannot simply multiply science insertion and claim equivalent throughput or module/beacon behavior. This test does not validate lab scaling, different science packs, Py custom labs or scripts, researched technology completion events, productivity research, force changes, tech queues, external power, quality, multiplayer, save/load, performance or effects on production statistics. It also does not establish that arbitrary science inputs or technologies can be simulated by a single lab without changing balance.
+
+To reproduce, use a fresh isolated config and write-data directory with the included mod directory, and run `factorio --config <isolated-config> --mod-directory <poc/research-lab/mods> --test-scenario hyper-research-poc/lab4 --test-ticks 700`. Use the isolated runner below. Check the log for `Test passed at tick 601`; reaching `--test-ticks` alone does not establish success. Runtime logs are ignored and preserved; do not overwrite or delete them without the owner's archive procedure.
+
+Safe repeatable runner: `./poc/research-lab/run.ps1 -FactorioExe "<path to factorio.exe>"` creates a unique isolated directory per invocation. Use `-Scenario <name>` to select a different scenario. Earlier local configs are retained only as historical evidence and must not be reused.

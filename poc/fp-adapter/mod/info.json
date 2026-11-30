@@ -1,0 +1,11 @@
+{
+  "name": "hyper-fp-adapter-poc",
+  "version": "0.0.1",
+  "title": "Hyper strict planner adapter PoC",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25",
+    "factoryplanner = 2.1.22"
+  ]
+}

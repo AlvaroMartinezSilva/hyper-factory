@@ -1,0 +1,9 @@
+# Pyanodons isolated loading proof of concept
+
+Executed 2026-11-30 using Factorio 2.1.25 build 88022 on Windows and the installed official Pyanodons modpack 3.1.0, Alien Life 3.1.9, Alternative Energy 3.2.12 and related dependencies. [versions.sha256](../poc/py/versions.sha256) identifies every copied archive. The test copied archives to a newly created, unique isolated mod directory and used a separate write-data directory; it did not alter existing installed mod archives or saves.
+
+The first run did not load: `cargo-bays-and-unloaders` declared itself incompatible with Space Age, which Factorio had enabled by default. The corrected `run-v2.ps1` explicitly disables Space Age for this fixture. It does not imply that every Py configuration or optional feature combination is incompatible with Space Age. Reproduce in PowerShell with `./poc/py/run-v2.ps1 -FactorioExe "<absolute path to factorio.exe>"`; it requires exactly one installed archive of each specified dependency. Each run retains its own files in ignored `poc/py/runs/` and does not delete prior artifacts.
+
+At `on_init`, `--test-scenario hf-py-poc/py-check` passed with **12,802 recipes, 964 technologies, 34 entity prototypes and 73 recipe prototypes containing `turd`**. Player force contained 964 technologies. Examples included `advanced-bio-reactor-mk01-turd1`, `caravan-turd`, and `caravan-turd-pyvoid`. These are counts observed in this specific mod and settings combination; names were detected by substring, not semantic classification.
+
+This confirms real prototype load and inspection only. It does **not** establish simulation compatibility, correct upgrade activation, dynamically changed recipes, actual Py machine behavior, energy, production balance, multiplayer or performance. The next fixture must unlock/select an actual TURD upgrade and observe its recipe and machine effects before and after the change, then compare native behavior against a future implementation.

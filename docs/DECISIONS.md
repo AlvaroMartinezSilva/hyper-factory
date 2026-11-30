@@ -19,3 +19,11 @@ Fixed prototype ports, actual energy accounting, fluid temperature, planner expo
 - Construction escrow, return of original components on edit/removal and default compression surcharge.
 - Initial release boundary: supported Py versions, Space Age and quality/spoilage settings, selection versus planner import priority.
 - Resource contention fairness, circuit controls, and handling existing factory contents when reconfiguring.
+
+## ADR-004: User delegated ordinary product choices (2026-11-30)
+
+Prefer discrete native behavior over undisclosed averages; permit bounded helper entities where the game requires them, with entity counts measured; default to conservative resource and construction accounting with configurable surcharge. These are working choices, not claims that the APIs can reproduce all mechanics.
+
+## ADR-005: Freeze spoilage inside the compressed machine (2026-11-30)
+
+The user explicitly chooses to freeze item spoilage while items reside in the machine. Preserve each stack's age at entry, and resume aging from that age on exit; do not renew freshness or alter outside items. This intentionally differs from native time passage while stored. Validate actual Factorio behavior, stack merging, blueprint/removal, save/load, determinism and cost before supporting it. If an API cannot implement this safely, reject the case rather than silently lose or duplicate items. This decision does not waive conservation or the other feasibility gates.

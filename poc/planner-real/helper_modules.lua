@@ -1,0 +1,36 @@
+local FactoryItem = require("backend.data.FactoryItem")
+local Line = require("backend.data.Line")
+local Module = require("backend.data.Module")
+local Beacon = require("backend.data.Beacon")
+remote.add_interface("hyper-fixture-helper", {
+  create = function(index)
+    local player=game.get_player(index)
+    player.force.research_all_technologies()
+    local item=assert(prototyper.util.find("items","iron-gear-wheel","item"), "item prototype missing")
+    local recipe=assert(prototyper.util.find("recipes","iron-gear-wheel",nil), "recipe prototype missing")
+    local factory=factory_list.add_factory(player,"Hyper test gears",item)
+    local product=FactoryItem.init(item,"product")
+    product.definition={type="amount",amount=60}
+    factory:insert(product)
+    local line=Line.init(recipe)
+    assert(line:change_machine_to_default(player),"machine selection failed")
+    factory.top_floor:insert(line)
+    line.recipe:apply_temperature_defaults(player,item)
+    line.machine:reset(player)
+    local machine=assert(prototyper.util.find("machines","assembling-machine-3","crafting"),"machine prototype missing")
+    local module=assert(prototyper.util.find("modules","speed-module","speed"),"module prototype missing")
+    local quality=assert(prototyper.util.find("qualities","normal",nil),"quality prototype missing")
+    local beacon_proto=assert(prototyper.util.find("beacons","beacon",nil),"beacon prototype missing")
+    line:change_machine_to_proto(player,machine)
+    line.machine.module_set:insert(Module.init(module,2,quality))
+    line.machine:summarize_effects()
+    local beacon=Beacon.init(line,beacon_proto)
+    beacon.amount=1
+    beacon.amount_per_machine=0.25
+    beacon.module_set:insert(Module.init(module,2,quality))
+    line:set_beacon(beacon)
+    beacon:summarize_effects()
+    solver.update(player,factory,true)
+    return true
+  end
+})

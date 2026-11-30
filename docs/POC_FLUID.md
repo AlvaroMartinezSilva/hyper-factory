@@ -1,0 +1,9 @@
+# Fluid API proof of concept
+
+Executed 2026-11-30 with Factorio 2.1.25 build 88022, Windows, Steam/Space Age, isolated `--test-scenario`. The `hf-fluid/fluid-v2` scenario creates a native storage tank at tick 0 and checks actual API return values and state. No user save or mod directory is used. Reproduce in PowerShell with `./poc/fluid/run.ps1 -FactorioExe "<absolute path to factorio.exe>"`. Each run uses a new unique workspace in ignored `poc/fluid/runs/`; no run data is removed.
+
+Observed, test passed: tank has 25,000 capacity and four pipe connections; adding 100 water at 20 ?C then 100 at 80 ?C yielded 200 at 50 ?C. Attempted crude oil addition returned 0 while occupied by water. Adding 1,000,000 water to the 200 already present accepted 24,800; removing 1,000,000 returned 25,000 at 50 ?C, leaving nil. These are isolated entity API results, not proof of entire-network throughput, blocked pipes, fluid segment behavior or lossless factory simulation. Tests for recipe-constrained temperature, connected pipes, dynamic networks and multiple competing ports remain outstanding.
+
+The first test revealed an incompatibility: Factorio 2.1 removed `LuaEntity.fluidbox` and `LuaFluidBox`; old access failed. The revised test uses `LuaEntity.add_fluid`, `get_fluid`, `remove_fluid`, `get_fluid_capacity`, and `get_fluid_box_pipe_connections`, with returned amounts. See the [2.1 changelog](https://wiki.factorio.com/Version_history/2.1.0) and [current LuaEntity API](https://lua-api.factorio.com/latest/classes/LuaEntity.html). The API returns fluid records for removal, not a scalar. Prototype-defined connections do not prove an arbitrary runtime design can add arbitrary ports.
+
+Correction: the first failure resulted from an incorrect 2.0 API assumption, not an intentionally designed negative test.

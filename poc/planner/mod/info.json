@@ -1,0 +1,11 @@
+{
+  "name": "hyper-planner-poc",
+  "version": "0.0.1",
+  "title": "Hyper Factory planner interface probe",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.22",
+    "factoryplanner = 2.1.22"
+  ]
+}
