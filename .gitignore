@@ -1,0 +1,4 @@
+# Upstream research checkouts remain local and retain their own licenses.
+research/sources/
+# Local test inputs and generated outputs may contain user data.
+.local/

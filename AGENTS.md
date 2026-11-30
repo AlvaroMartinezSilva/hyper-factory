@@ -1,0 +1,5 @@
+# Agent instructions
+
+All code, comments, logs and technical documentation are in English. Respect the owner's data preservation rule: do not directly delete, move or overwrite untracked or ignored data; archive it to `D:\agent-trash` and verify the copy first. Before removing a directory or worktree inspect ignored status, junctions and running container mounts. Never delete live environment or mounted data without warning. Do not remove research checkouts as cleanup.
+
+Keep `docs/PROGRESS.md` current with evidence, unfinished work and handoffs; record consequential decisions and reversals in `docs/DECISIONS.md`. Preserve source citations and exact versions. Do not claim compatibility, performance or correctness from loading alone. Treat upstream repositories as research references, not vendored project code; review each license before reuse. Unsupported semantics fail closed. Do not start the full implementation before the critical Factorio API PoCs are tested. Do not overwrite another agent's work.
