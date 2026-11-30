@@ -65,6 +65,55 @@ local function check_recipe(recipe)
   return nil
 end
 
+-- Fluids held in an entity's fluid boxes, with temperatures (indices are probed until the API refuses).
+local function entity_fluids(e)
+  local list = {}
+  for i = 1, 32 do
+    local ok, fl = pcall(e.get_fluid, i)
+    if not ok then break end
+    if fl then list[#list + 1] = fl end
+  end
+  return list
+end
+
+local function fluid_temp(e, name)
+  local best
+  for _, fl in ipairs(entity_fluids(e)) do
+    if fl.name == name then best = math.max(best or -math.huge, fl.temperature) end
+  end
+  return best
+end
+
+-- The fluid a fluid-powered machine runs on and the energy one unit gives (before effectivity).
+-- Returns name, joules_per_unit or nil, nil, error.
+local function fluid_fuel(e, fsrc, recipe)
+  local name
+  local fb = fsrc.fluid_box
+  if fb and fb.filter then name = fb.filter.name end
+  if not name then
+    -- Unfiltered fuel box (Py smelters, glassworks, steel furnace): the fuel fluid it holds now,
+    -- recognised as a fluid with a fuel value that is not one of the recipe's own ingredients.
+    local own = {}
+    for _, ing in pairs(recipe and prototypes.recipe[recipe.name].ingredients or {}) do own[ing.name] = true end
+    for _, fl in ipairs(entity_fluids(e)) do
+      local fp = prototypes.fluid[fl.name]
+      if not own[fl.name] and fp and (fp.fuel_value or 0) > 0 then name = fl.name break end
+    end
+  end
+  if not name then return nil, nil, "has no fuel fluid; fill it once so the factory knows what to burn" end
+  local fp = prototypes.fluid[name]
+  if fsrc.burns_fluid then
+    if not ((fp.fuel_value or 0) > 0) then return nil, nil, "burns " .. name .. ", which has no fuel value" end
+    return name, fp.fuel_value
+  end
+  -- Heat from the fluid's temperature above its default.
+  local t = fluid_temp(e, name)
+  if not t then return nil, nil, "has no " .. name .. " in it; fill it once so the factory knows its temperature" end
+  local unit = (t - fp.default_temperature) * (fp.heat_capacity or 0)
+  if unit <= 0 then return nil, nil, name .. " at " .. t .. " degrees gives no energy" end
+  return name, unit
+end
+
 local function module_has_quality(stack)
   local proto = prototypes.item[stack.name]
   local effects = proto and proto.module_effects
@@ -124,9 +173,14 @@ function C.compile_entities(entities, force)
         for _, c in pairs(e.burner.inventory.get_contents()) do fuel = c.name break end
       end
     end
+    local void = not elec and not burner and proto.void_energy_source_prototype
+    local fsrc = not elec and not burner and proto.fluid_energy_source_prototype
+    local ffuel, funit, fbad
+    if fsrc then ffuel, funit, fbad = fluid_fuel(e, fsrc, recipe) end
     local item, item_count = placing_item(e)
-    if not elec and not burner then fail(e, "does not run on electricity or fuel (heat and fluid-fuel machines are not supported yet)")
-    elseif not elec and not fuel then fail(e, "has no fuel; put fuel in it once so the factory knows what to burn")
+    if not elec and not burner and not void and not fsrc then fail(e, "runs on heat (heat machines are not supported yet)")
+    elseif fsrc and fbad then fail(e, fbad)
+    elseif burner and not elec and not fuel then fail(e, "has no fuel; put fuel in it once so the factory knows what to burn")
     elseif fuel and not ((prototypes.item[fuel].fuel_value or 0) > 0) then fail(e, "burns " .. fuel .. ", which has no fuel value")
     elseif not recipe then fail(e, "has no active recipe" .. (e.type == "furnace" and " (let it smelt once first)" or ""))
     elseif qname(rq) ~= "normal" then fail(e, "crafts a " .. qname(rq) .. " quality recipe (quality is not supported yet)")
@@ -160,11 +214,13 @@ function C.compile_entities(entities, force)
         local prod = math.min(e.productivity_bonus or 0, rproto.maximum_productivity or math.huge)
         local cons = e.consumption_bonus or 0
         local skey = recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons) .. "|" .. (fuel or "")
+          .. "|" .. (ffuel or "") .. "|" .. (funit and string.format("%.3f", funit) or "")
         local s = steps[step_index[skey] or 0]
         if not s then
           s = { recipe = recipe.name, productivity = prod, consumption = cons, speed = 0, power = 0, drain = 0,
                 progress = 0, machines = {}, count = 0, pollution_per_joule = {},
-                fuel = fuel, fuel_power = 0, pollution_per_tick = {} }
+                fuel = fuel, fuel_power = 0, pollution_per_tick = {},
+                fuel_fluid = ffuel, fuel_unit = funit, fuel_min_temp = fsrc and not fsrc.burns_fluid and ffuel and fluid_temp(e, ffuel) or nil }
           steps[#steps + 1] = s
           step_index[skey] = #steps
         end
@@ -177,6 +233,14 @@ function C.compile_entities(entities, force)
           end
           s.power = s.power + usage
           s.drain = s.drain + (elec.drain or 0)
+        elseif void then
+          -- Void energy (Py cooling towers, sinkholes, bioport): the machine needs no energy at all.
+        elseif fsrc then
+          -- Fluid energy: burned (fuel value) or used for its heat (temperature above default).
+          s.fuel_power = s.fuel_power + usage / math.max(1e-9, fsrc.effectivity or 1)
+          for pollutant, perj in pairs(fsrc.emissions_per_joule or {}) do
+            s.pollution_per_tick[pollutant] = (s.pollution_per_tick[pollutant] or 0) + perj * pmult * usage
+          end
         else
           -- Burner: fuel energy = machine energy / effectivity; pollution per tick of full-speed work.
           s.fuel_power = s.fuel_power + usage / math.max(1e-9, burner.effectivity or 1)
@@ -277,6 +341,12 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
         accept[k] = rg
       end
     end
+    if s.fuel_fluid and s.fuel_min_temp then
+      local k = C.fkey(s.fuel_fluid)
+      local rg = accept[k] or { min = -math.huge, max = math.huge }
+      rg.min = math.max(rg.min, s.fuel_min_temp)
+      accept[k] = rg
+    end
   end
   for i, s in ipairs(plan.steps) do
     local r = prototypes.recipe[s.recipe]
@@ -346,6 +416,24 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
         biggest[bk] = math.max(biggest[bk] or 0, math.ceil(per_craft) + 1)
         produced[bk] = true
         flow[bk] = (flow[bk] or 0) + rate * dt * per_craft
+      end
+      st.pollution_per_craft = {}
+      for pollutant, v in pairs(s.pollution_per_tick or {}) do st.pollution_per_craft[pollutant] = v / rate end
+    elseif s.fuel_fluid then
+      -- Fluid fuel: a fluid ingredient in exact amounts. Heat-only fluids must arrive at least as hot as
+      -- when compressed, since their energy depends on temperature.
+      if not prototypes.fluid[s.fuel_fluid] then return nil, "fuel fluid " .. s.fuel_fluid .. " no longer exists" end
+      local per_craft = s.fuel_power * surcharge / rate / s.fuel_unit
+      local k = C.fkey(s.fuel_fluid)
+      st.ingredients[#st.ingredients + 1] = { key = k, amount = per_craft }
+      consumed[k] = true
+      flow[k] = (flow[k] or 0) + rate * dt * per_craft
+      biggest[k] = math.max(biggest[k] or 0, per_craft)
+      if s.fuel_min_temp then
+        local rg = ranges[k] or { min = -math.huge, max = math.huge }
+        rg.min = math.max(rg.min, s.fuel_min_temp)
+        if rg.min > rg.max then return nil, "needs " .. s.fuel_fluid .. " at incompatible temperatures" end
+        ranges[k] = rg
       end
       st.pollution_per_craft = {}
       for pollutant, v in pairs(s.pollution_per_tick or {}) do st.pollution_per_craft[pollutant] = v / rate end

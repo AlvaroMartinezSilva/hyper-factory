@@ -83,3 +83,12 @@ The user proposed partial multi-step progress: run the steps whose inputs are pr
   - Not measured: 1,485 furnace recipes, because a script cannot set a furnace's recipe.
   - Remaining rejections: 98 heat or fluid-fuel machines, 1 with correlated outputs, and 48 where the machine refuses the recipe (probably a test artifact).
 - **Still not supported:** heat or fluid-fuel machines, quality, drills, labs, circuit network, Factory Planner import.
+
+## 2026-12-01: fluid-fuel and void-energy machines
+
+- **Fluid fuel.** The compiler finds the fuel fluid: the fuel box filter, or a held fuel fluid that is not a recipe ingredient. It costs `usage × (1 + consumption) / effectivity × surcharge / rate / J per unit` per craft. J per unit is the fuel value, or `(T − default) × heat capacity` for heat-carrying fluids. The fuel fluid gets its own input port and pollution is counted per craft.
+- **Fluid stash.** One Py glassworks craft burns 1,222 natural gas, more than a port segment holds (1,100 in the test), so the first version never crafted. Each fluid input now pulls into a bounded stash: two crafts plus two updates of demand. Stashed fluid is lost on unpack.
+- **Void energy.** Machines with free energy need no power.
+- **Tests (all pass):** unit (17), vanilla, fluids, burner, blueprint, saspoil, py, and the new `pyfluidfuel` (anti-reflex-glass: 3 crafts, 1,222.2 gas per craft, exact).
+- **Py coverage `pycompile`:** 5,307 of 6,937 compile (76.5 %; 99.1 % of the 5,356 the test reaches). Not measured: 1,485 furnace recipes and 96 with no buildable machine. Rejected: 48 where the machine refuses the recipe (test artifact) and 1 with correlated outputs. Heat-pipe machines are still rejected by the compiler but none was reached by this test.
+- **Still not supported:** heat-pipe machines, quality, drills, labs, circuit network, Factory Planner import.

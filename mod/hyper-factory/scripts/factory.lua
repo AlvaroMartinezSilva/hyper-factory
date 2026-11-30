@@ -235,19 +235,40 @@ function F.update(id, dt)
     if f.compiled.inputs[k] then inputs[k] = (inputs[k] or 0) + c.count end
   end
   for k, v in pairs(f.credit) do if f.compiled.inputs[k] then inputs[k] = (inputs[k] or 0) + v end end
+  -- Fluid inputs are pulled from the port pipes into a bounded stash. A pipe segment holds about a thousand
+  -- units, while one Py craft can burn more fuel fluid than that, so reading the pipe alone could stall forever.
+  -- The stash holds two crafts' worth plus two updates of full-speed demand; it is lost on unpack, like fluid
+  -- left in a mined machine.
+  f.fluid_stash = f.fluid_stash or {}
+  local fcap = {}
+  for _, st in ipairs(f.compiled.steps) do
+    for _, ing in ipairs(st.ingredients) do
+      if f.fluid_in[ing.key] then
+        local c = fcap[ing.key] or { craft = 0, tick = 0 }
+        c.craft = math.max(c.craft, ing.amount)
+        c.tick = c.tick + st.rate * ing.amount
+        fcap[ing.key] = c
+      end
+    end
+  end
+  for k in pairs(f.fluid_stash) do if not f.fluid_in[k] then f.fluid_stash[k] = nil end end
   local warning
   for k, port in pairs(f.fluid_in) do
     if not port.valid then f.status = "ports missing" return end
     local fl = fluid_read(port)
     local name = C.split(k)
+    local have = f.fluid_stash[k] or 0
     if fl and fl.name == name and fl.amount > 0 then
       local rg = f.compiled.fluid_ranges[k]
       if rg and (fl.temperature < rg.min - 1e-6 or fl.temperature > rg.max + 1e-6) then
         warning = string.format("%s at %.0f degrees, needs %s to %s", name, fl.temperature, tostring(rg.min), tostring(rg.max))
       else
-        inputs[k] = fl.amount
+        local c = fcap[k] or { craft = 0, tick = 0 }
+        local room = 2 * c.craft + 2 * c.tick * dt - have
+        if room > 1e-9 then have = have + fluid_remove(port, math.min(room, fl.amount)) end
       end
     end
+    if have > 1e-9 then f.fluid_stash[k] = have; inputs[k] = have else f.fluid_stash[k] = nil end
   end
   local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy })
 
@@ -255,8 +276,11 @@ function F.update(id, dt)
     local name, quality = C.split(k)
     local removed
     if quality == "fluid" then
-      removed = fluid_remove(f.fluid_in[k], n)
+      local have = f.fluid_stash[k] or 0
+      removed = math.min(have, n)
       if math.abs(removed - n) < 1e-6 * math.max(1, n) then removed = n end
+      have = have - n
+      f.fluid_stash[k] = (have > 1e-9) and have or nil
     else
       local credit = f.credit[k] or 0
       local take = n - credit
@@ -316,7 +340,7 @@ function F.update(id, dt)
   elseif crafted then f.status = "working"
   elseif next(f.state.pending) then f.status = "output full"
   else f.status = "waiting for input" end
-  if warning and not crafted then f.status = "wrong temperature: " .. warning end
+  if warning and not next(r.crafts) then f.status = "wrong temperature: " .. warning end
   f.last = { energy = r.energy, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts }
 end
 

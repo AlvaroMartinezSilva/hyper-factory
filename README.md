@@ -24,6 +24,8 @@ A mined factory keeps its plan, progress and buffers in the item, so it can be m
 - Energy uses the real power plus a configurable surcharge (default 10 %). A shortage slows every step like a brownout. Pollution and production statistics are reported.
 - **Fluids** are read from and written to the whole connected pipe network, with temperature checks against each recipe's range. A fluid made at a temperature its consumers reject, such as Py steam coolers, leaves through its own output port instead.
 - **Burner machines** burn the fuel they had when compressed, in exact fractions per craft. Burnt results, such as Py ash, come out as products.
+- **Fluid-fuel machines** (Py glassworks and others) burn their fuel fluid through their own input port, in exact amounts per craft: the machine's energy divided by the effectivity and the fluid's fuel value, or its heat above the default temperature for heat-carrying fluids. One craft can need more fluid than a pipe holds, so each fluid input pulls into a bounded internal stash (two crafts plus two updates of demand). Fluid in the stash is lost on unpack, like fluid in a mined machine.
+- **Void-energy machines** (free energy) need no power.
 - **Idle furnaces** are compressed with the recipe they last smelted.
 - **Spoilable items** do not age inside the factory, as the owner chose. In the ports they spoil normally, and moving them never makes them fresher.
 - Updates are deterministic and spread across ticks; the interval is a map setting.
@@ -31,7 +33,7 @@ A mined factory keeps its plan, progress and buffers in the item, so it can be m
 ## Not supported yet
 
 These are rejected with a clear message and never simulated wrongly:
-- heat machines and machines that burn fluid fuel;
+- machines powered by heat pipes;
 - quality (non-normal recipes and quality modules);
 - recipes with correlated outputs;
 - mining drills and labs;
@@ -42,9 +44,9 @@ These are rejected with a clear message and never simulated wrongly:
 See [progress](docs/PROGRESS.md) for the roadmap.
 
 **Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,937 visible Py recipes, adding the creature module or fuel a player would, and compresses it.
-- **Compiles:** 5,209 (75.1 %), which is 97 % of the recipes the test can reach.
-- **Not measured:** 1,485 furnace recipes, because a script cannot set a furnace's recipe.
-- **Rejected:** 98 by heat or fluid-fuel machines and 1 by correlated outputs.
+- **Compiles:** 5,307 (76.5 %), which is 99.1 % of the 5,356 recipes the test can reach.
+- **Not measured:** 1,485 furnace recipes, because a script cannot set a furnace's recipe, and 96 recipes with no buildable machine.
+- **Rejected:** 1 by correlated outputs.
 - **Probably test limits:** 48 where the machine refuses the recipe.
 
 ## Tests and measurements
@@ -53,6 +55,7 @@ See [progress](docs/PROGRESS.md) for the roadmap.
 - `python tests/run_ingame.py vanilla`: a compressed chain against an identical native chain, with real inserters on the ports.
 - `python tests/run_ingame.py fluids|burner|blueprint 4400`: fluid chain with back-pressure, burner furnaces with fractional fuel, blueprint factory that waits for its machines.
 - `python tests/run_ingame.py saspoil 2000`: Space Age biochamber with spoilable fuel and ingredients; checks that freshness is kept.
+- `python tests/run_ingame.py pyfluidfuel`: Py glassworks burning natural gas; checks the fuel per craft.
 - `python tests/run_ingame.py py 400000` and `python tests/run_ingame.py pycompile 600`: need the pinned Pyanodons set from `poc/py/versions.sha256`.
 - `python tests/run_ingame.py bench <ticks> native:N|hyper:N:F`: UPS benchmark. The results and method are in [performance](docs/PERFORMANCE_STRATEGY.md).
 

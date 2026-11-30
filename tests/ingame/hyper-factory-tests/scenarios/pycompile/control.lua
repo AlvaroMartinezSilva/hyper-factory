@@ -62,6 +62,14 @@ script.on_init(function()
           reason = "machine refuses recipe"
         else
           pcall(modules_for, e)
+          -- Fluid-powered machines get their filtered fluid (hot) or natural gas, like a player filling them once.
+          local fsrc = e.prototype.fluid_energy_source_prototype
+          if fsrc then
+            local fb = fsrc.fluid_box
+            local name = fb and fb.filter and fb.filter.name or "natural-gas"
+            local fp = prototypes.fluid[name]
+            pcall(e.insert_fluid, { name = name, amount = 100, temperature = fsrc.burns_fluid and fp.default_temperature or fp.max_temperature })
+          end
           -- Burner machines get the first fuel they accept, like a player fuelling them once.
           if e.burner and e.burner.inventory then
             -- The fuel inventory itself rejects fuels of the wrong category.
