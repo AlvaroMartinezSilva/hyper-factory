@@ -1,0 +1,10 @@
+{
+  "name": "hyper-vertical-poc",
+  "version": "0.0.1",
+  "title": "Hyper vertical accounting experiment",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25"
+  ]
+}

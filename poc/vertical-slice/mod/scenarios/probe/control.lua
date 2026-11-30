@@ -1,0 +1,41 @@
+local V=require("__hyper-vertical-poc__/experiment")
+local function eq(a,b,label) assert(a==b,label.." expected "..tostring(b).." got "..tostring(a)) end
+local function count(inv,name) return inv.get_item_count{name=name,quality="normal"} end
+script.on_init(function()
+ local surface=game.surfaces.nauvis;surface.request_to_generate_chunks({0,0},2);surface.force_generate_chunk_requests()
+ local chest=assert(surface.create_entity{name="hyper-vertical-chest",position={10,0},force="player"})
+ assert(surface.create_entity{name="medium-electric-pole",position={0,0},force="player"})
+ local src=assert(surface.create_entity{name="hyper-vertical-source",position={-2,0},force="player"})
+ local sink=assert(surface.create_entity{name="hyper-vertical-sink",position={2,0},force="player"})
+ src.energy=0;sink.energy=0
+ storage.test={chest=chest,src=src,sink=sink};local inv=chest.get_inventory(defines.inventory.chest)
+ assert(inv.insert{name="iron-plate",quality="normal",count=3}==3)
+ assert(not V.bind(storage.test),"bound with no machines")
+ local ok,why=V.step(storage.test);assert(not ok and why=="equipment")
+ assert(inv.insert{name="assembling-machine-1",quality="normal",count=2}==2)
+ assert(V.bind(storage.test));eq(count(inv,"assembling-machine-1"),0,"machines removed to escrow")
+ eq(count(storage.test.escrow,"assembling-machine-1"),2,"machines held")
+ ok,why=V.step(storage.test);assert(not ok and why=="power")
+ eq(count(inv,"iron-plate"),3,"power shortage preserves input")
+ src.energy=250000
+end)
+script.on_event(defines.events.on_tick,function(event)
+ if event.tick==30 then
+  local st=storage.test;local inv=st.chest.get_inventory(defines.inventory.chest)
+  assert(math.abs(st.src.energy)<0.01,"source not drained"); assert(st.sink.energy>249999,"network energy not received"); local charged=st.sink.energy
+  assert(inv.remove{name="iron-plate",quality="normal",count=3}==3)
+  local ok,why=V.step(st);assert(not ok and why=="input")
+  eq(st.sink.energy,charged,"input shortage preserves energy")
+  assert(inv.insert{name="iron-plate",quality="normal",count=3}==3)
+  inv.set_bar(2)
+  ok,why=V.step(st);assert(not ok and why=="output")
+  eq(count(inv,"iron-plate"),3,"blocked input preserved");eq(st.sink.energy,charged,"blocked energy preserved")
+  inv.set_bar(); ok,why=V.step(st);assert(ok and why=="complete")
+  eq(count(inv,"iron-plate"),0,"three plates paid");eq(count(inv,"transport-belt"),2,"two belts delivered")
+  assert(math.abs(st.sink.energy-(charged-200000))<0.01,"200 kJ not paid");eq(count(st.escrow,"assembling-machine-1"),2,"equipment remains held")
+  ok,why=V.step(st);assert(not ok and why=="power")
+  eq(count(inv,"transport-belt"),2,"no free second batch")
+  log("HYPER_VERTICAL assertions passed energy_debited=200000 plates_consumed=3 belts_produced=2 machines_held=2")
+  script.finish_test(true)
+ end
+end)
