@@ -1,0 +1,13 @@
+{
+  "name": "hyper-fp-py-poc",
+  "version": "0.0.1",
+  "title": "Hyper Py Planner export PoC",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25",
+    "factoryplanner = 2.1.22",
+    "pyalternativeenergy",
+    "pyalienlife"
+  ]
+}
