@@ -1,0 +1,13 @@
+{
+  "name": "hyper-recipe-resolver-poc",
+  "version": "0.0.1",
+  "title": "Hyper Py recipe resolver PoC",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25",
+    "factoryplanner = 2.1.22",
+    "pyalternativeenergy",
+    "pyalienlife"
+  ]
+}
