@@ -204,6 +204,9 @@ function F.update(id, dt)
   if not f.compiled then return end
   local inv_in, inv_out = inventories(f)
   if not (inv_in and inv_out) then f.status = "ports missing" return end
+  -- Factories placed with 0.1.0 have no fluid port tables.
+  f.fluid_in = f.fluid_in or {}
+  f.fluid_out = f.fluid_out or {}
   if f.needs and #f.needs > 0 then
     -- Take the machines, modules and beacons the plan needs from the input port into escrow.
     local missing = {}
