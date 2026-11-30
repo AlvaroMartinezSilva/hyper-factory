@@ -14,7 +14,9 @@ ticks = sys.argv[2] if len(sys.argv) > 2 else "3000"
 run = root / "tests" / "runs" / (scenario + "-" + uuid.uuid4().hex[:8])
 mods = run / "mods"
 mods.mkdir(parents=True)
-entries = [{"name": "base", "enabled": True}, {"name": "space-age", "enabled": False}]
+space_age = scenario.startswith("sa")  # sa* scenarios need Space Age (spoilage, biochamber)
+entries = [{"name": "base", "enabled": True}, {"name": "space-age", "enabled": space_age},
+           {"name": "quality", "enabled": space_age}, {"name": "elevated-rails", "enabled": space_age}]
 if scenario.startswith("py"):
     installed = Path(os.environ["APPDATA"]) / "Factorio/mods"
     for line in (root / "poc/py/versions.sha256").read_text().splitlines():
@@ -26,7 +28,8 @@ if scenario.startswith("py"):
                 raise SystemExit("unexpected archive hash: " + name)
         shutil.copyfile(source, mods / name)
         entries.append({"name": name.rsplit("_", 1)[0], "enabled": True})
-shutil.copytree(root / "mod/hyper-factory", mods / "hyper-factory_0.1.0")
+version = json.loads((root / "mod/hyper-factory/info.json").read_text(encoding="utf-8"))["version"]
+shutil.copytree(root / "mod/hyper-factory", mods / ("hyper-factory_" + version))
 shutil.copytree(root / "tests/ingame/hyper-factory-tests", mods / "hyper-factory-tests_0.1.0")
 entries += [{"name": "hyper-factory", "enabled": True}, {"name": "hyper-factory-tests", "enabled": True}]
 (mods / "mod-list.json").write_text(json.dumps({"mods": entries}), encoding="utf-8")

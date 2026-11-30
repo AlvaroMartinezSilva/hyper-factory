@@ -43,7 +43,8 @@ local function get(t, k) return t[k] or 0 end
 local function add(t, k, n)
   if n ~= 0 then
     local v = (t[k] or 0) + n
-    if v == 0 then t[k] = nil else t[k] = v end
+    -- Fluid amounts are floats: drop rounding residue so empty buffers stay empty.
+    if v > -1e-9 and v < 1e-9 then t[k] = nil else t[k] = v end
   end
 end
 
@@ -145,7 +146,8 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result)
       local fr = state.frac[i]
       for _, p in ipairs(st.products) do
         local exact = n * p.expected + (fr[p.key] or 0)
-        local whole = floor(exact + EPS)
+        -- Fluids are continuous amounts; items come out whole with a deterministic fractional carry.
+        local whole = p.fluid and exact or floor(exact + EPS)
         fr[p.key] = max(0, exact - whole)
         if whole > 0 then
           add(result.produced, p.key, whole)

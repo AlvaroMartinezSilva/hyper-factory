@@ -75,8 +75,42 @@ local function port(name, tint)
   return p
 end
 
+-- Fluid port: a pipe stub on one edge tile with a single outward connection (the entity direction picks
+-- the side). The script adds and removes fluid through the port's fluid segment, so the whole connected
+-- pipe network is the buffer. One fluid per port; the script sets a fluid filter when the API allows it.
+local function fluid_port(name, tint)
+  local p = table.deepcopy(data.raw["pipe-to-ground"]["pipe-to-ground"])
+  p.name = name
+  p.hidden = true
+  p.minable = nil
+  p.fast_replaceable_group = nil
+  p.next_upgrade = nil
+  p.flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "not-flammable", "placeable-off-grid" }
+  p.collision_box = { { -0.35, -0.35 }, { 0.35, 0.35 } }
+  p.collision_mask = { layers = {} }
+  p.selection_box = { { -0.5, -0.5 }, { 0.5, 0.5 } }
+  p.selection_priority = 60
+  p.max_health = 1000
+  p.fluid_box = {
+    volume = 1000,
+    pipe_covers = p.fluid_box and p.fluid_box.pipe_covers,
+    pipe_connections = { { direction = defines.direction.north, position = { 0, 0 } } },
+  }
+  p.icons = { { icon = "__base__/graphics/icons/pipe-to-ground.png", icon_size = 64, tint = tint } }
+  p.icon = nil
+  if p.pictures then
+    for _, pic in pairs(p.pictures) do
+      local layers = pic.layers or { pic }
+      for _, l in pairs(layers) do if not l.draw_as_shadow then l.tint = tint end end
+    end
+  end
+  return p
+end
+
 data:extend({
   factory,
   port("hyper-factory-input-port", { r = 0.4, g = 1, b = 0.4, a = 1 }),
   port("hyper-factory-output-port", { r = 1, g = 0.55, b = 0.3, a = 1 }),
+  fluid_port("hyper-factory-fluid-input", { r = 0.4, g = 1, b = 0.4, a = 1 }),
+  fluid_port("hyper-factory-fluid-output", { r = 1, g = 0.55, b = 0.3, a = 1 }),
 })

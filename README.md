@@ -1,16 +1,20 @@
 # Hyper Factory
 
-A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: early alpha (0.1.0), playable for solid-item chains on electric machines.**
+A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.2.0). Playable for item and fluid chains on electric and burner machines; not yet tried by hand in a long playthrough.**
 
 ## How to use
 
 1. Research **Hyper Factory** (needs Automation 2 or Electronics) and craft a Hyper Factory frame.
 2. Build and tune the real production area as usual: machines, recipes, modules, beacons. For Pyanodons farms and breeders, insert the creature module; machines without one are rejected because they are effectively stopped.
 3. Take the **Hyper Factory compressor** from the shortcut bar. Alt-select an area to preview, or select it to compress. The frame must be in your inventory. Machines, modules and beacons go into the factory's escrow and are replaced by one Hyper Factory item that carries the plan.
-4. Place the Hyper Factory. Feed the input ports on the west and north sides and empty the output ports on the east and south sides; ports on the same side share one inventory. Connect it to the electric network.
-5. Open a port to see the status panel. **Unpack** returns every machine, module and beacon, the frame, and all buffered items.
+4. Place the Hyper Factory and connect it to the electric network.
+   - **Items:** feed the input ports on the west and north sides and empty the output ports on the east and south sides. All item input ports share one inventory, and so do all item output ports.
+   - **Fluids:** each fluid gets its own pipe port, marked with the fluid's icon: inputs on the west and north, outputs on the east and south. Connect one pipe per fluid.
+5. Open a port to see the status panel. **Unpack** returns every machine, module and beacon, the frame, and all buffered items. Buffered fluids are lost, like fluid left in a mined machine.
 
-Mined factories keep their plan, progress and buffers in the item, so they can be moved.
+A mined factory keeps its plan, progress and buffers in the item, so it can be moved.
+
+**Blueprints** keep the plan but not the machines. A factory built from a blueprint shows "needs machines" until the machines, modules and beacons are delivered to its input port. It takes them into escrow, then starts.
 
 ## What is simulated
 
@@ -18,17 +22,38 @@ Mined factories keep their plan, progress and buffers in the item, so they can b
 - Each recipe is its own step. Steps advance in dependency order with bounded internal buffers. When only part of a chain has inputs, that part still runs and its intermediates wait for later. Independent lines run in parallel, and contested inputs are shared proportionally. Only whole crafts happen. See [ADR-007](docs/DECISIONS.md) and [the engine](docs/SIMULATION_ENGINE.md).
 - Probabilistic and productivity-excluded outputs are exact over time (expected value with deterministic carry). This matters because Py has 3,485 probabilistic recipes, and 2,012 recipes have outputs excluded from productivity; see the [Py census](docs/PY_MODULE_CENSUS.md).
 - Energy uses the real power plus a configurable surcharge (default 10 %). A shortage slows every step like a brownout. Pollution and production statistics are reported.
+- **Fluids** are read from and written to the whole connected pipe network, with temperature checks against each recipe's range. A fluid made at a temperature its consumers reject, such as Py steam coolers, leaves through its own output port instead.
+- **Burner machines** burn the fuel they had when compressed, in exact fractions per craft. Burnt results, such as Py ash, come out as products.
+- **Idle furnaces** are compressed with the recipe they last smelted.
+- **Spoilable items** do not age inside the factory, as the owner chose. In the ports they spoil normally, and moving them never makes them fresher.
 - Updates are deterministic and spread across ticks; the interval is a map setting.
 
 ## Not supported yet
 
-Fluids, burner or fuel machines, quality, spoilable items, mining drills, labs, the circuit network, Factory Planner import. Blueprints place unconfigured frames. These are rejected with a clear message, never simulated wrongly. See [progress](docs/PROGRESS.md) for the roadmap.
+These are rejected with a clear message and never simulated wrongly:
+- heat machines and machines that burn fluid fuel;
+- quality (non-normal recipes and quality modules);
+- recipes with correlated outputs;
+- mining drills and labs;
+- the circuit network;
+- Factory Planner import;
+- more than 6 input or 6 output fluids per factory.
+
+See [progress](docs/PROGRESS.md) for the roadmap.
+
+**Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,937 visible Py recipes, adding the creature module or fuel a player would, and compresses it.
+- **Compiles:** 5,209 (75.1 %), which is 97 % of the recipes the test can reach.
+- **Not measured:** 1,485 furnace recipes, because a script cannot set a furnace's recipe.
+- **Rejected:** 98 by heat or fluid-fuel machines and 1 by correlated outputs.
+- **Probably test limits:** 48 where the machine refuses the recipe.
 
 ## Tests and measurements
 
 - `tools/.venv/Scripts/python tests/run_lua_tests.py`: engine unit tests (conservation, determinism, partial chains, energy).
 - `python tests/run_ingame.py vanilla`: a compressed chain against an identical native chain, with real inserters on the ports.
-- `python tests/run_ingame.py py 400000`: needs the pinned Pyanodons set from `poc/py/versions.sha256`.
+- `python tests/run_ingame.py fluids|burner|blueprint 4400`: fluid chain with back-pressure, burner furnaces with fractional fuel, blueprint factory that waits for its machines.
+- `python tests/run_ingame.py saspoil 2000`: Space Age biochamber with spoilable fuel and ingredients; checks that freshness is kept.
+- `python tests/run_ingame.py py 400000` and `python tests/run_ingame.py pycompile 600`: need the pinned Pyanodons set from `poc/py/versions.sha256`.
 - `python tests/run_ingame.py bench <ticks> native:N|hyper:N:F`: UPS benchmark. The results and method are in [performance](docs/PERFORMANCE_STRATEGY.md).
 
 Research, feasibility experiments and decisions are in [docs/](docs/). Research source checkouts are kept locally in `research/sources/` and are excluded from Git. No upstream code has been incorporated.

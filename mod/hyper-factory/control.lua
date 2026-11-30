@@ -22,8 +22,8 @@ script.on_event(defines.events.on_tick, function(event) F.on_tick(event.tick) en
 ---------------------------------------------------------------------------------------------------
 -- Building and removing
 
+-- A packed factory item (plan + escrow) wins over blueprint tags (plan only), so its machines are never lost.
 local function tags_from(event)
-  if event.tags and event.tags.plan then return event.tags end
   local stack = event.stack
   if stack and stack.valid_for_read and stack.is_item_with_tags and stack.tags and stack.tags.plan then return stack.tags end
   local consumed = event.consumed_items
@@ -33,8 +33,25 @@ local function tags_from(event)
       if s.valid_for_read and s.name == "hyper-factory" and s.tags and s.tags.plan then return s.tags end
     end
   end
+  if event.tags and event.tags.plan then return event.tags end
   return nil
 end
+
+-- Blueprints carry the plan and the list of machines it needs, never the machines themselves.
+script.on_event(defines.events.on_player_setup_blueprint, function(event)
+  local player = game.get_player(event.player_index)
+  local candidates = { event.stack, player.blueprint_to_setup, player.cursor_stack }
+  local bp
+  for _, s in pairs(candidates) do
+    if s and s.valid_for_read and s.is_blueprint and s.is_blueprint_setup() then bp = s break end
+  end
+  if not bp then return end
+  local mapping = event.mapping and event.mapping.get() or {}
+  for index, ent in pairs(mapping) do
+    local tags = ent.valid and ent.name == "hyper-factory" and F.blueprint_tags(ent.unit_number)
+    if tags then bp.set_blueprint_entity_tags(index, tags) end
+  end
+end)
 
 local function built(event)
   local e = event.entity
@@ -149,7 +166,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
   if event.gui_type ~= defines.gui_type.entity then return end
   local player = game.get_player(event.player_index)
   local id = F.owner_of(event.entity)
-  if id then G.open(player, id) else G.close(player) end
+  if id then G.open(player, id, event.entity) else G.close(player) end
 end)
 script.on_event(defines.events.on_gui_closed, function(event)
   G.close(game.get_player(event.player_index))
@@ -184,8 +201,10 @@ remote.add_interface("hyper-factory", {
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
              progress = f.state and f.state.progress, last = f.last, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
+             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.needs,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,
+  blueprint_tags = function(id) return F.blueprint_tags(id) end,
   count = function() return table_size(storage.factories) end,
 })

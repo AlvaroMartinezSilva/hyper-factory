@@ -64,3 +64,22 @@ The user proposed partial multi-step progress: run the steps whose inputs are pr
 - Benchmark measured; see PERFORMANCE_STRATEGY.md.
 - Not supported yet: fluids (the main blocker for real Py chains), fuel machines, quality, spoilage, drills, labs, circuit network, Factory Planner import, blueprint configuration.
 - Draft for the Super Factory discussion: SUPER_FACTORY_DISCUSSION.md. Posting needs the owner's portal login.
+
+## 2026-12-01: 0.2.0, fluids, fuel, blueprints, spoilage
+
+- **Fluids.** One pipe port per fluid, laid out from the plan and marked with the fluid's icon.
+  - Reads and writes go through the port's fluid segment, so the connected pipe network is the buffer.
+  - The temperature range is checked per fluid. A fluid produced at a temperature its consumers reject gets its own key and output port.
+  - Test `fluids`: sulfur â†’ sulfuric acid, with exact ledgers and output back-pressure (1,100 in the pipes, 100 waiting).
+- **Burner machines.** They burn the fuel they had when compressed, in fractional units per craft, with a whole-item credit. The burnt result is a product, and pollution is counted per craft.
+  - An idle furnace uses `previous_recipe`.
+  - Test `burner`: 37 plates in 60 s from 2 stone furnaces; 2.93 coal burned and 3 taken.
+- **Blueprints.** They carry the plan and a list of needed machines, never the machines. The factory waits for the machines in its input port, then moves them into escrow. A mined factory keeps the missing list, so no machines can be duplicated.
+  - Test `blueprint` passes.
+- **Spoilage.** Spoilable recipes are allowed. Items do not age in the internal buffers (owner's rule). Items leaving machines or ports keep their `spoil_percent`.
+  - Test `saspoil` (Space Age biochamber, spoilable fuel) passes; the moved mash keeps 0.400.
+- **Py coverage test `pycompile`.**
+  - Compiles: 5,209 of 6,937 visible recipes (75.1 %).
+  - Not measured: 1,485 furnace recipes, because a script cannot set a furnace's recipe.
+  - Remaining rejections: 98 heat or fluid-fuel machines, 1 with correlated outputs, and 48 where the machine refuses the recipe (probably a test artifact).
+- **Still not supported:** heat or fluid-fuel machines, quality, drills, labs, circuit network, Factory Planner import.

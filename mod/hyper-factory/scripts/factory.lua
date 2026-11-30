@@ -7,12 +7,52 @@ local C = require("scripts.compiler")
 local F = {}
 
 local INPUT, OUTPUT = "hyper-factory-input-port", "hyper-factory-output-port"
--- Port offsets from the factory centre (5x5): inputs on west and north edges, outputs on east and south.
-local PORTS = {}
-for y = -2, 2 do PORTS[#PORTS + 1] = { INPUT, -2, y } end
-for x = -1, 1 do PORTS[#PORTS + 1] = { INPUT, x, -2 } end
-for y = -2, 2 do PORTS[#PORTS + 1] = { OUTPUT, 2, y } end
-for x = -1, 1 do PORTS[#PORTS + 1] = { OUTPUT, x, 2 } end
+local FLUID_IN, FLUID_OUT = "hyper-factory-fluid-input", "hyper-factory-fluid-output"
+local D = defines.direction
+-- Edge tiles of the 5x5 factory: inputs on the west and north edges, outputs on the east and south edges.
+-- Fluid ports take tiles in this order (with the side their pipe opens to); item ports take the rest.
+local FLUID_IN_TILES = { { -2, 0, D.west }, { 0, -2, D.north }, { -2, -2, D.west }, { -2, 2, D.west }, { -1, -2, D.north }, { 1, -2, D.north } }
+local FLUID_OUT_TILES = { { 2, 0, D.east }, { 0, 2, D.south }, { 2, 2, D.east }, { 2, -2, D.east }, { 1, 2, D.south }, { -1, 2, D.south } }
+
+local function layout(compiled)
+  local fin = compiled and compiled.fluids_in or {}
+  local fout = compiled and compiled.fluids_out or {}
+  local taken, ports = {}, {}
+  for i, k in ipairs(fin) do
+    local tile = FLUID_IN_TILES[i]
+    ports[#ports + 1] = { FLUID_IN, tile[1], tile[2], tile[3], k }
+    taken[tile[1] .. "," .. tile[2]] = true
+  end
+  for i, k in ipairs(fout) do
+    local tile = FLUID_OUT_TILES[i]
+    ports[#ports + 1] = { FLUID_OUT, tile[1], tile[2], tile[3], k }
+    taken[tile[1] .. "," .. tile[2]] = true
+  end
+  local function item(name, x, y) if not taken[x .. "," .. y] then ports[#ports + 1] = { name, x, y } end end
+  for y = -2, 2 do item(INPUT, -2, y) end
+  for x = -1, 1 do item(INPUT, x, -2) end
+  for y = -2, 2 do item(OUTPUT, 2, y) end
+  for x = -1, 1 do item(OUTPUT, x, 2) end
+  return ports
+end
+
+-- Fluid access through the port's fluid segment (the whole connected pipe network), or its own box.
+local function fluid_read(port)
+  if port.has_fluid_segment(1) then return port.get_fluid_segment_fluid(1) end
+  return port.get_fluid(1)
+end
+local function fluid_remove(port, amount)
+  local r
+  if port.has_fluid_segment(1) then r = port.remove_fluid_segment_fluid(1, amount) else r = port.remove_fluid(1, amount) end
+  return r and r.amount or 0
+end
+local function fluid_add(port, fluid)
+  if port.has_fluid_segment(1) then return port.add_fluid_segment_fluid(1, fluid) end
+  return port.add_fluid(1, fluid)
+end
+local function fluid_layout_key(compiled)
+  return table.concat(compiled.fluids_in, ",") .. ">" .. table.concat(compiled.fluids_out, ",")
+end
 
 local function setting(name) return settings.global[name].value end
 
@@ -61,6 +101,11 @@ local function compile(f)
     f.status = "invalid: " .. err
     return
   end
+  if f.fluid_layout and f.fluid_layout ~= fluid_layout_key(compiled) then
+    f.compiled = nil
+    f.status = "invalid: fluids changed after a mod update; unpack and compress again"
+    return
+  end
   f.compiled = compiled
   if not f.state or #f.state.progress ~= #compiled.steps then
     local old = f.state
@@ -91,18 +136,7 @@ function F.on_built(entity, data)
   local in_link = storage.next_link_id
   storage.next_link_id = storage.next_link_id + 1
   local out_link = storage.next_link_id
-  local f = { entity = entity, ports = {}, totals = { produced = {}, consumed = {} } }
-  for _, p in ipairs(PORTS) do
-    local port = surface.create_entity({ name = p[1], position = { pos.x + p[2], pos.y + p[3] }, force = force, create_build_effect_smoke = false })
-    if port then
-      port.link_id = (p[1] == INPUT) and in_link or out_link
-      port.destructible = false
-      f.ports[#f.ports + 1] = port
-      storage.port_owner[port.unit_number] = entity.unit_number
-      if p[1] == INPUT and not f.input then f.input = port end
-      if p[1] == OUTPUT and not f.output then f.output = port end
-    end
-  end
+  local f = { entity = entity, ports = {}, fluid_in = {}, fluid_out = {}, totals = { produced = {}, consumed = {} } }
   if data and data.plan then
     f.plan = data.plan
     f.state = data.state
@@ -110,11 +144,32 @@ function F.on_built(entity, data)
   end
   storage.factories[entity.unit_number] = f
   compile(f)
+  -- The plan decides the port layout: one fluid port per fluid, item ports on the remaining edge tiles.
+  if f.compiled then f.fluid_layout = fluid_layout_key(f.compiled) end
+  for _, p in ipairs(layout(f.compiled)) do
+    local port = surface.create_entity({ name = p[1], position = { pos.x + p[2], pos.y + p[3] }, direction = p[4],
+      force = force, create_build_effect_smoke = false })
+    if port then
+      port.destructible = false
+      f.ports[#f.ports + 1] = port
+      storage.port_owner[port.unit_number] = entity.unit_number
+      if p[5] then
+        local fname = C.split(p[5])
+        pcall(port.set_fluid_filter, 1, fname)
+        rendering.draw_sprite({ sprite = "fluid/" .. fname, target = port, surface = surface, x_scale = 0.4, y_scale = 0.4 })
+        if p[1] == FLUID_IN then f.fluid_in[p[5]] = port else f.fluid_out[p[5]] = port end
+      else
+        port.link_id = (p[1] == INPUT) and in_link or out_link
+        if p[1] == INPUT and not f.input then f.input = port end
+        if p[1] == OUTPUT and not f.output then f.output = port end
+      end
+    end
+  end
   -- Items that were inside the original machines go to the input port; overflow waits as pending output.
   if data and data.contents then
     local inv = inventories(f)
     for _, c in ipairs(data.contents) do
-      local n = inv and inv.insert({ name = c.name, quality = c.quality, count = c.count }) or 0
+      local n = inv and inv.insert({ name = c.name, quality = c.quality, count = c.count, spoil_percent = c.spoil_percent }) or 0
       if n < c.count and f.state then
         local k = C.key(c.name, c.quality)
         f.state.pending[k] = (f.state.pending[k] or 0) + (c.count - n)
@@ -122,14 +177,22 @@ function F.on_built(entity, data)
     end
   end
   f.escrow = data and data.escrow or nil
+  if data and data.plan and data.needs and #data.needs > 0 then
+    -- Built from a blueprint (or mined before all machines arrived): the missing machines must be
+    -- delivered to the input port before it runs.
+    f.escrow = data.escrow or {}
+    f.needs = {}
+    for _, c in ipairs(data.needs) do f.needs[#f.needs + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  end
   bucket_add(entity.unit_number)
   return f
 end
 
-local function flow(stats, key, count)
+local function flow(stats, fstats, key, count)
   if count == 0 then return end
   local name, quality = C.split(key)
-  pcall(function() stats.on_flow({ name = name, quality = quality }, count) end)
+  if quality == "fluid" then pcall(function() fstats.on_flow(name, count) end)
+  else pcall(function() stats.on_flow({ name = name, quality = quality }, count) end) end
 end
 
 --- Simulate one interval for one factory.
@@ -141,17 +204,71 @@ function F.update(id, dt)
   if not f.compiled then return end
   local inv_in, inv_out = inventories(f)
   if not (inv_in and inv_out) then f.status = "ports missing" return end
+  if f.needs and #f.needs > 0 then
+    -- Take the machines, modules and beacons the plan needs from the input port into escrow.
+    local missing = {}
+    for i = #f.needs, 1, -1 do
+      local c = f.needs[i]
+      local got = inv_in.remove({ name = c.name, quality = c.quality, count = c.count })
+      if got > 0 then
+        c.count = c.count - got
+        f.escrow[#f.escrow + 1] = { name = c.name, quality = c.quality, count = got }
+      end
+      if c.count <= 0 then table.remove(f.needs, i) else missing[#missing + 1] = c.count .. "x [item=" .. c.name .. "]" end
+    end
+    if #f.needs > 0 then
+      table.sort(missing)
+      f.status = "needs machines in the input port: " .. table.concat(missing, " ")
+      return
+    end
+    f.needs = nil
+  end
 
+  -- Fuel is consumed in fractions of an item: whole items leave the port and the unburnt rest is a credit.
+  f.credit = f.credit or {}
   local inputs = {}
   for _, c in pairs(inv_in.get_contents()) do
     local k = C.key(c.name, c.quality)
     if f.compiled.inputs[k] then inputs[k] = (inputs[k] or 0) + c.count end
   end
+  for k, v in pairs(f.credit) do if f.compiled.inputs[k] then inputs[k] = (inputs[k] or 0) + v end end
+  local warning
+  for k, port in pairs(f.fluid_in) do
+    if not port.valid then f.status = "ports missing" return end
+    local fl = fluid_read(port)
+    local name = C.split(k)
+    if fl and fl.name == name and fl.amount > 0 then
+      local rg = f.compiled.fluid_ranges[k]
+      if rg and (fl.temperature < rg.min - 1e-6 or fl.temperature > rg.max + 1e-6) then
+        warning = string.format("%s at %.0f degrees, needs %s to %s", name, fl.temperature, tostring(rg.min), tostring(rg.max))
+      else
+        inputs[k] = fl.amount
+      end
+    end
+  end
   local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy })
 
   for k, n in pairs(r.consumed_external) do
     local name, quality = C.split(k)
-    local removed = inv_in.remove({ name = name, quality = quality, count = n })
+    local removed
+    if quality == "fluid" then
+      removed = fluid_remove(f.fluid_in[k], n)
+      if math.abs(removed - n) < 1e-6 * math.max(1, n) then removed = n end
+    else
+      local credit = f.credit[k] or 0
+      local take = n - credit
+      if take > 1e-9 then
+        local whole = math.ceil(take - 1e-9)
+        local got = inv_in.remove({ name = name, quality = quality, count = whole })
+        credit = credit + got - n
+        removed = (got == whole) and n or (n - (whole - got))
+      else
+        credit = credit - n
+        removed = n
+      end
+      if credit < 1e-9 then credit = 0 end
+      f.credit[k] = (credit > 0) and credit or nil
+    end
     if removed ~= n then
       -- The engine only asked for what the snapshot showed in the same tick, so this cannot happen.
       log("Hyper Factory " .. id .. ": removed " .. removed .. " of " .. n .. " " .. k)
@@ -162,18 +279,29 @@ function F.update(id, dt)
 
   engine.flush(f.state, function(k, n)
     local name, quality = C.split(k)
+    if quality == "fluid" then
+      local port = f.fluid_out[k]
+      if not (port and port.valid) then return 0 end
+      return fluid_add(port, { name = name, amount = n, temperature = f.compiled.fluid_temperature[k] }) or 0
+    end
     return inv_out.insert({ name = name, quality = quality, count = n })
   end)
 
   local stats = e.force.get_item_production_statistics(e.surface)
-  for k, n in pairs(r.produced) do flow(stats, k, n); f.totals.produced[k] = (f.totals.produced[k] or 0) + n end
-  for k, n in pairs(r.consumed) do flow(stats, k, -n); f.totals.consumed[k] = (f.totals.consumed[k] or 0) + n end
+  local fstats = e.force.get_fluid_production_statistics(e.surface)
+  for k, n in pairs(r.produced) do flow(stats, fstats, k, n); f.totals.produced[k] = (f.totals.produced[k] or 0) + n end
+  for k, n in pairs(r.consumed) do flow(stats, fstats, k, -n); f.totals.consumed[k] = (f.totals.consumed[k] or 0) + n end
 
+  local emitted = {}
   if r.energy > 0 then
-    for pollutant, perj in pairs(f.compiled.pollution_per_joule) do
-      local amount = r.energy * perj
-      if amount > 0 then pcall(function() e.surface.pollute(e.position, amount, e.name) end) end
-    end
+    for pollutant, perj in pairs(f.compiled.pollution_per_joule) do emitted[pollutant] = r.energy * perj end
+  end
+  -- Burner steps pollute per craft (their energy is fuel, not electricity).
+  for i, n in pairs(r.crafts) do
+    for pollutant, v in pairs(f.compiled.steps[i].pollution_per_craft or {}) do emitted[pollutant] = (emitted[pollutant] or 0) + n * v end
+  end
+  for pollutant, amount in pairs(emitted) do
+    if amount > 0 then pcall(function() e.surface.pollute(e.position, amount, e.name) end) end
   end
 
   local crafted = next(r.crafts) ~= nil
@@ -185,6 +313,7 @@ function F.update(id, dt)
   elseif crafted then f.status = "working"
   elseif next(f.state.pending) then f.status = "output full"
   else f.status = "waiting for input" end
+  if warning and not crafted then f.status = "wrong temperature: " .. warning end
   f.last = { energy = r.energy, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts }
 end
 
@@ -207,9 +336,10 @@ local function owned_items(f)
     else items[#items + 1] = { name = name, quality = quality, count = count }; index[k] = #items end
   end
   for _, c in ipairs(f.escrow or {}) do put(c.name, c.quality, c.count) end
+  -- Buffered fluids cannot become items; they are lost on unpack, like fluid left in a mined machine.
   if f.state then
-    for k, n in pairs(f.state.pool) do local a, b = C.split(k); put(a, b, n) end
-    for k, n in pairs(f.state.pending) do local a, b = C.split(k); put(a, b, n) end
+    for k, n in pairs(f.state.pool) do if not C.is_fluid(k) then local a, b = C.split(k); put(a, b, n) end end
+    for k, n in pairs(f.state.pending) do if not C.is_fluid(k) then local a, b = C.split(k); put(a, b, n) end end
   end
   return items
 end
@@ -217,8 +347,17 @@ end
 local function port_items(f)
   local items = {}
   local inv_in, inv_out = inventories(f)
+  -- Per stack, so spoilable items keep their freshness when they leave the ports.
   for _, inv in ipairs({ inv_in or false, inv_out or false }) do
-    if inv then for _, c in pairs(inv.get_contents()) do items[#items + 1] = { name = c.name, quality = c.quality, count = c.count } end end
+    if inv then
+      for slot = 1, #inv do
+        local st = inv[slot]
+        if st.valid_for_read then
+          local spoil = st.spoil_percent
+          items[#items + 1] = { name = st.name, quality = st.quality.name, count = st.count, spoil_percent = (spoil and spoil > 0) and spoil or nil }
+        end
+      end
+    end
   end
   return items
 end
@@ -226,11 +365,11 @@ end
 local function give(items, target, surface, position, force)
   for _, c in ipairs(items) do
     local left = c.count
-    if target then left = left - target.insert({ name = c.name, quality = c.quality, count = left }) end
+    if target then left = left - target.insert({ name = c.name, quality = c.quality, count = left, spoil_percent = c.spoil_percent }) end
     while left > 0 do
       local proto = prototypes.item[c.name]
       local n = math.min(left, proto and proto.stack_size or left)
-      surface.spill_item_stack({ position = position, stack = { name = c.name, quality = c.quality, count = n }, enable_looted = true, force = force, allow_belts = false })
+      surface.spill_item_stack({ position = position, stack = { name = c.name, quality = c.quality, count = n, spoil_percent = c.spoil_percent }, enable_looted = true, force = force, allow_belts = false })
       left = left - n
     end
   end
@@ -267,7 +406,7 @@ function F.on_mined(entity, buffer)
       local stack = buffer[i]
       if stack.valid_for_read and stack.name == "hyper-factory" then
         if f.plan then
-          stack.tags = { plan = f.plan, state = f.state, escrow = f.escrow, totals = f.totals }
+          stack.tags = { plan = f.plan, state = f.state, escrow = f.escrow or {}, totals = f.totals, needs = f.needs }
           pcall(function() stack.custom_description = F.describe(f) end)
         end
         break
@@ -292,6 +431,17 @@ function F.unpack(id, player)
   e.destroy({ raise_destroy = true })
   give(items, target, surface, position, force)
   return true
+end
+
+--- Tags for a blueprint of this factory: the plan and the machines it needs, not the machines.
+function F.blueprint_tags(id)
+  local f = storage.factories and storage.factories[id]
+  if not (f and f.plan) then return nil end
+  local needs = {}
+  for _, c in ipairs(f.plan.escrow or {}) do needs[#needs + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  local plan = {}
+  for k, v in pairs(f.plan) do if k ~= "contents" then plan[k] = v end end
+  return { plan = plan, needs = needs }
 end
 
 function F.describe(f)

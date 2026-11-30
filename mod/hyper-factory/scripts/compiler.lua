@@ -9,7 +9,16 @@ local C = {}
 C.PLAN_VERSION = 1
 
 function C.key(name, quality) return name .. "/" .. (quality or "normal") end
-function C.split(key) return key:match("^(.*)/([^/]+)$") end
+-- Fluids use the pseudo-quality "fluid", so an item and a fluid with the same name never collide.
+-- A fluid made at a temperature its consumers reject gets its own key, "name#temperature/fluid".
+function C.split(key)
+  local name, quality = key:match("^(.*)/([^/]+)$")
+  if quality == "fluid" then name = name:gsub("#.*$", "") end
+  return name, quality
+end
+function C.fkey(name) return name .. "/fluid" end
+function C.is_fluid(key) return key:sub(-6) == "/fluid" end
+C.MAX_FLUID_PORTS = 6
 
 local function qname(q)
   if q == nil then return "normal" end
@@ -44,12 +53,12 @@ end
 -- Recipe checks shared by compile and rebuild. Returns an error string or nil.
 local function check_recipe(recipe)
   for _, ing in pairs(recipe.ingredients) do
-    if ing.type ~= "item" then return "uses fluid " .. ing.name .. " (fluids are not supported yet)" end
-    if spoils(ing.name) then return "uses spoilable " .. ing.name .. " (spoilage is not supported yet)" end
+    if ing.type ~= "item" and ing.type ~= "fluid" then return "uses " .. tostring(ing.type) .. " " .. ing.name .. " (not supported)" end
   end
   for _, p in pairs(recipe.products) do
-    if p.type ~= "item" then return "produces " .. (p.type or "?") .. " " .. p.name .. " (only items are supported yet)" end
-    if spoils(p.name) then return "produces spoilable " .. p.name .. " (spoilage is not supported yet)" end
+    if p.type ~= "item" and p.type ~= "fluid" then return "produces " .. (p.type or "?") .. " " .. p.name .. " (only items and fluids are supported)" end
+    -- Spoilable items are allowed: inside the factory buffers they do not age (owner's rule, see
+    -- POC_SPOILAGE.md); in the ports they are real items and spoil normally.
     local sp = p.shared_probability
     if sp and ((sp.min or 0) ~= 0 or (sp.max or 1) ~= 1) then return "has correlated outputs (shared probability)" end
   end
@@ -96,9 +105,29 @@ function C.compile_entities(entities, force)
   for _, e in ipairs(machines) do
     local proto = e.prototype
     local recipe, rq = e.get_recipe()
+    if not recipe and e.type == "furnace" then
+      -- An idle furnace keeps the recipe it last smelted.
+      local prev = e.previous_recipe
+      if prev then
+        recipe = type(prev.name) == "string" and prototypes.recipe[prev.name] or prev.name
+        rq = prev.quality
+      end
+    end
     local elec = proto.electric_energy_source_prototype
+    local burner = proto.burner_prototype
+    local fuel
+    if not elec and burner and e.burner then
+      -- The fuel it burns now, or the first fuel in its fuel slots: the factory burns the same fuel.
+      local cb = e.burner.currently_burning
+      if cb then fuel = type(cb.name) == "string" and cb.name or cb.name.name end
+      if not fuel and e.burner.inventory then
+        for _, c in pairs(e.burner.inventory.get_contents()) do fuel = c.name break end
+      end
+    end
     local item, item_count = placing_item(e)
-    if not elec then fail(e, "does not run on electricity (fuel and heat machines are not supported yet)")
+    if not elec and not burner then fail(e, "does not run on electricity or fuel (heat and fluid-fuel machines are not supported yet)")
+    elseif not elec and not fuel then fail(e, "has no fuel; put fuel in it once so the factory knows what to burn")
+    elseif fuel and not ((prototypes.item[fuel].fuel_value or 0) > 0) then fail(e, "burns " .. fuel .. ", which has no fuel value")
     elseif not recipe then fail(e, "has no active recipe" .. (e.type == "furnace" and " (let it smelt once first)" or ""))
     elseif qname(rq) ~= "normal" then fail(e, "crafts a " .. qname(rq) .. " quality recipe (quality is not supported yet)")
     elseif not item then fail(e, "cannot be placed from an item, so it cannot be returned")
@@ -130,23 +159,37 @@ function C.compile_entities(entities, force)
       if not bad then
         local prod = math.min(e.productivity_bonus or 0, rproto.maximum_productivity or math.huge)
         local cons = e.consumption_bonus or 0
-        local skey = recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons)
+        local skey = recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons) .. "|" .. (fuel or "")
         local s = steps[step_index[skey] or 0]
         if not s then
           s = { recipe = recipe.name, productivity = prod, consumption = cons, speed = 0, power = 0, drain = 0,
-                progress = 0, machines = {}, count = 0, pollution_per_joule = {} }
+                progress = 0, machines = {}, count = 0, pollution_per_joule = {},
+                fuel = fuel, fuel_power = 0, pollution_per_tick = {} }
           steps[#steps + 1] = s
           step_index[skey] = #steps
         end
         local usage = (proto.energy_usage or 0) * math.max(0.2, 1 + cons)
         local pmult = (rproto.emissions_multiplier or 1) * math.max(0.2, 1 + (e.pollution_bonus or 0))
-        for pollutant, perj in pairs(elec.emissions_per_joule or {}) do
-          -- weighted by this machine's share of the step's working power
-          s.pollution_per_joule[pollutant] = ((s.pollution_per_joule[pollutant] or 0) * s.power + perj * pmult * usage) / math.max(1e-12, s.power + usage)
+        if elec then
+          for pollutant, perj in pairs(elec.emissions_per_joule or {}) do
+            -- weighted by this machine's share of the step's working power
+            s.pollution_per_joule[pollutant] = ((s.pollution_per_joule[pollutant] or 0) * s.power + perj * pmult * usage) / math.max(1e-12, s.power + usage)
+          end
+          s.power = s.power + usage
+          s.drain = s.drain + (elec.drain or 0)
+        else
+          -- Burner: fuel energy = machine energy / effectivity; pollution per tick of full-speed work.
+          s.fuel_power = s.fuel_power + usage / math.max(1e-9, burner.effectivity or 1)
+          for pollutant, perj in pairs(burner.emissions_per_joule or {}) do
+            s.pollution_per_tick[pollutant] = (s.pollution_per_tick[pollutant] or 0) + perj * pmult * usage
+          end
+          for _, inv in ipairs({ e.burner.inventory, e.burner.burnt_result_inventory }) do
+            if inv then
+              for _, c in pairs(inv.get_contents()) do add_item(contents, contents_index, c.name, c.quality, c.count) end
+            end
+          end
         end
         s.speed = s.speed + e.crafting_speed
-        s.power = s.power + usage
-        s.drain = s.drain + (elec.drain or 0)
         s.progress = s.progress + (e.crafting_progress or 0)
         s.count = s.count + 1
         s.machines[e.name] = (s.machines[e.name] or 0) + 1
@@ -157,7 +200,17 @@ function C.compile_entities(entities, force)
         for _, inv_id in ipairs({ defines.inventory.crafter_input, defines.inventory.crafter_output }) do
           local inv = e.get_inventory(inv_id)
           if inv then
-            for _, c in pairs(inv.get_contents()) do add_item(contents, contents_index, c.name, c.quality, c.count) end
+            for slot = 1, #inv do
+              local st = inv[slot]
+              if st.valid_for_read then
+                if spoils(st.name) then
+                  -- Keep freshness: moving items must never make them fresher.
+                  contents[#contents + 1] = { name = st.name, quality = st.quality.name, count = st.count, spoil_percent = st.spoil_percent }
+                else
+                  add_item(contents, contents_index, st.name, st.quality.name, st.count)
+                end
+              end
+            end
           end
         end
       end
@@ -205,9 +258,26 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
   end
   local surcharge = 1 + (surcharge_pct or 0) / 100
   local steps, consumed, produced, flow, biggest = {}, {}, {}, {}, {}
+  local ranges, temps, temp_flow = {}, {}, {}
   local drain = (plan.beacon_power or 0) * surcharge
   local pollution = {}
   local total_power = 0
+  -- Temperature ranges every consumer of each fluid accepts. Needed before products are keyed, so that a
+  -- fluid made at a temperature its consumers reject (Py steam coolers, brick heaters) leaves through its
+  -- own output port instead of feeding them.
+  local accept = {}
+  for _, s in ipairs(plan.steps) do
+    local r = prototypes.recipe[s.recipe]
+    for _, ing in pairs(r and r.ingredients or {}) do
+      if ing.type == "fluid" then
+        local k = C.fkey(ing.name)
+        local rg = accept[k] or { min = -math.huge, max = math.huge }
+        rg.min = math.max(rg.min, ing.minimum_temperature or -math.huge)
+        rg.max = math.min(rg.max, ing.maximum_temperature or math.huge)
+        accept[k] = rg
+      end
+    end
+  end
   for i, s in ipairs(plan.steps) do
     local r = prototypes.recipe[s.recipe]
     if not r then return nil, "recipe " .. tostring(s.recipe) .. " no longer exists" end
@@ -218,25 +288,67 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
     local power = s.power * surcharge
     local st = { rate = rate, energy_per_craft = power / rate, ingredients = {}, products = {}, recipe = s.recipe }
     for _, ing in pairs(r.ingredients) do
-      local k = C.key(ing.name, "normal")
+      local k = (ing.type == "fluid") and C.fkey(ing.name) or C.key(ing.name, "normal")
+      if ing.type == "fluid" then
+        local rg = ranges[k] or { min = -math.huge, max = math.huge }
+        rg.min = math.max(rg.min, ing.minimum_temperature or -math.huge)
+        rg.max = math.min(rg.max, ing.maximum_temperature or math.huge)
+        if rg.min > rg.max then return nil, "recipes need " .. ing.name .. " at incompatible temperatures" end
+        ranges[k] = rg
+      end
       st.ingredients[#st.ingredients + 1] = { key = k, amount = ing.amount }
       consumed[k] = true
       flow[k] = (flow[k] or 0) + rate * dt * ing.amount
       biggest[k] = math.max(biggest[k] or 0, ing.amount)
     end
     for _, p in pairs(r.products) do
-      local k = C.key(p.name, "normal")
+      local fluid = p.type == "fluid"
+      local k = fluid and C.fkey(p.name) or C.key(p.name, "normal")
+      local temp
+      if fluid then
+        local fp = prototypes.fluid[p.name]
+        temp = p.temperature or (fp and fp.default_temperature) or 15
+        local rg = accept[k]
+        if rg and (temp < rg.min - 1e-6 or temp > rg.max + 1e-6) then k = C.fkey(p.name .. "#" .. string.format("%g", temp)) end
+      end
       local base = p.amount or ((p.amount_min or 0) + (p.amount_max or 0)) / 2
       local top = p.amount or p.amount_max or 0
       local prob = p.independent_probability or p.probability or 1
       local ignored = p.ignored_by_productivity or 0
       local extra = p.extra_count_fraction or 0
       local expected = prob * (base + extra + math.max(0, base - ignored) * s.productivity)
-      local maxv = math.ceil((top + (extra > 0 and 1 or 0)) * (1 + s.productivity))
-      st.products[#st.products + 1] = { key = k, expected = expected, max = maxv }
+      local maxv = (top + (extra > 0 and 1 or 0)) * (1 + s.productivity)
+      if not fluid then maxv = math.ceil(maxv) end
+      st.products[#st.products + 1] = { key = k, expected = expected, max = maxv, fluid = fluid or nil }
+      if fluid then
+        -- Several producers of one fluid mix like in a pipe: flow-weighted temperature.
+        local w = rate * expected
+        temps[k] = ((temps[k] or 0) * (temp_flow[k] or 0) + temp * w) / math.max(1e-12, (temp_flow[k] or 0) + w)
+        temp_flow[k] = (temp_flow[k] or 0) + w
+      end
       biggest[k] = math.max(biggest[k] or 0, maxv)
       produced[k] = true
       flow[k] = (flow[k] or 0) + rate * dt * expected
+    end
+    if s.fuel then
+      -- Fuel is one more ingredient, in fractional units per craft; its burnt result (Py ash) is a product.
+      local fp = prototypes.item[s.fuel]
+      if not (fp and (fp.fuel_value or 0) > 0) then return nil, "fuel " .. tostring(s.fuel) .. " can no longer be burned" end
+      local per_craft = s.fuel_power * surcharge / rate / fp.fuel_value
+      local k = C.key(s.fuel, "normal")
+      st.ingredients[#st.ingredients + 1] = { key = k, amount = per_craft }
+      consumed[k] = true
+      flow[k] = (flow[k] or 0) + rate * dt * per_craft
+      biggest[k] = math.max(biggest[k] or 0, math.ceil(per_craft))
+      if fp.burnt_result then
+        local bk = C.key(fp.burnt_result.name, "normal")
+        st.products[#st.products + 1] = { key = bk, expected = per_craft, max = math.ceil(per_craft) + 1 }
+        biggest[bk] = math.max(biggest[bk] or 0, math.ceil(per_craft) + 1)
+        produced[bk] = true
+        flow[bk] = (flow[bk] or 0) + rate * dt * per_craft
+      end
+      st.pollution_per_craft = {}
+      for pollutant, v in pairs(s.pollution_per_tick or {}) do st.pollution_per_craft[pollutant] = v / rate end
     end
     table.sort(st.ingredients, function(a, b) return a.key < b.key end)
     table.sort(st.products, function(a, b) return a.key < b.key end)
@@ -253,10 +365,22 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
   for k in pairs(produced) do
     if consumed[k] then internal[k] = true end
     local name = C.split(k)
-    local stack = prototypes.item[name] and prototypes.item[name].stack_size or 50
+    local stack = C.is_fluid(k) and 1000 or (prototypes.item[name] and prototypes.item[name].stack_size or 50)
+    local rg = ranges[k]
+    if internal[k] and rg and (temps[k] < rg.min - 1e-6 or temps[k] > rg.max + 1e-6) then
+      return nil, string.format("%s is made at %.0f degrees but a recipe needs %s to %s", name, temps[k], tostring(rg.min), tostring(rg.max))
+    end
     -- At least two whole crafts must fit, or a recipe whose batch exceeds a stack would block forever
     -- (found with Pyanodons numal-mk02: 15 barrels per craft).
     cap[k] = math.max(stack, 2 * (biggest[k] or 0), math.ceil((flow[k] or 0) * buffer_intervals))
+  end
+  -- Every consumed fluid gets an input port (internal ones too, like items); outputs only for external products.
+  local fluids_in, fluids_out = {}, {}
+  for k in pairs(consumed) do if C.is_fluid(k) then fluids_in[#fluids_in + 1] = k end end
+  for k in pairs(produced) do if C.is_fluid(k) and not consumed[k] then fluids_out[#fluids_out + 1] = k end end
+  table.sort(fluids_in); table.sort(fluids_out)
+  if #fluids_in > C.MAX_FLUID_PORTS or #fluids_out > C.MAX_FLUID_PORTS then
+    return nil, string.format("needs %d input and %d output fluids; at most %d each fit on a factory", #fluids_in, #fluids_out, C.MAX_FLUID_PORTS)
   end
   local compiled = {
     steps = steps,
@@ -267,6 +391,10 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
     inputs = consumed,
     max_power = total_power + drain,
     pollution_per_joule = pollution,
+    fluids_in = fluids_in,
+    fluids_out = fluids_out,
+    fluid_ranges = ranges,
+    fluid_temperature = temps,
     dt = dt,
   }
   return compiled, nil
