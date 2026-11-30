@@ -95,7 +95,8 @@ end
 
 local function compile(f)
   if not f.plan then f.compiled = nil; f.status = "unconfigured"; return end
-  local compiled, err = C.build(f.plan, interval(), setting("hyper-factory-buffer-intervals"), setting("hyper-factory-energy-surcharge"))
+  local force = f.entity and f.entity.valid and f.entity.force or nil
+  local compiled, err = C.build(f.plan, interval(), setting("hyper-factory-buffer-intervals"), setting("hyper-factory-energy-surcharge"), force)
   if not compiled then
     f.compiled = nil
     f.status = "invalid: " .. err
@@ -121,6 +122,17 @@ end
 function F.recompile_all()
   for _, f in pairs(storage.factories) do compile(f) end
   F.rebuild_buckets()
+end
+
+-- Research can unlock a quality, which changes what quality modules can make.
+function F.recompile_force(force)
+  for _, f in pairs(storage.factories or {}) do
+    if f.entity and f.entity.valid and f.entity.force == force and f.plan then
+      for _, s in ipairs(f.plan.steps) do
+        if s.quality_effect then compile(f) break end
+      end
+    end
+  end
 end
 
 local function inventories(f)

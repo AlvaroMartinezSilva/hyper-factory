@@ -18,6 +18,7 @@ script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
 end)
 
 script.on_event(defines.events.on_tick, function(event) F.on_tick(event.tick) end)
+script.on_event(defines.events.on_research_finished, function(event) F.recompile_force(event.research.force) end)
 
 ---------------------------------------------------------------------------------------------------
 -- Building and removing

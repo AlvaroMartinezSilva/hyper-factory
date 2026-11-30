@@ -59,8 +59,6 @@ local function check_recipe(recipe)
     if p.type ~= "item" and p.type ~= "fluid" then return "produces " .. (p.type or "?") .. " " .. p.name .. " (only items and fluids are supported)" end
     -- Spoilable items are allowed: inside the factory buffers they do not age (owner's rule, see
     -- POC_SPOILAGE.md); in the ports they are real items and spoil normally.
-    local sp = p.shared_probability
-    if sp and ((sp.min or 0) ~= 0 or (sp.max or 1) ~= 1) then return "has correlated outputs (shared probability)" end
   end
   return nil
 end
@@ -114,10 +112,25 @@ local function fluid_fuel(e, fsrc, recipe)
   return name, unit
 end
 
-local function module_has_quality(stack)
-  local proto = prototypes.item[stack.name]
-  local effects = proto and proto.module_effects
-  return effects and (effects.quality or 0) > 0
+-- Quality of each product of a craft at recipe quality `base` with quality effect `effect`, as expected
+-- fractions: { [quality name] = share }. A craft is upgraded one level with chance effect * next_probability,
+-- then each further level with the reached quality's chain_probability, never past a quality the force has
+-- not unlocked. A negative effect counts as 0, the default lower limit of crafting machines.
+function C.quality_spread(base, effect, unlocked)
+  local q = prototypes.quality[base]
+  local spread = {}
+  if not q then spread[base] = 1 return spread end
+  local function open(x) return x and (not unlocked or unlocked(x.name)) end
+  local up = (effect > 0 and open(q.next)) and math.min(1, effect * (q.next_probability or 0)) or 0
+  spread[base] = 1 - up
+  local mass, cur = up, q.next
+  while mass > 1e-12 and cur do
+    local chain = open(cur.next) and math.min(1, cur.chain_probability or cur.next_probability or 0) or 0
+    spread[cur.name] = (spread[cur.name] or 0) + mass * (1 - chain)
+    mass = mass * chain
+    cur = chain > 0 and cur.next or nil
+  end
+  return spread
 end
 
 --- Compile a set of entities (assembling machines, furnaces, beacons) of one force.
@@ -183,7 +196,6 @@ function C.compile_entities(entities, force)
     elseif burner and not elec and not fuel then fail(e, "has no fuel; put fuel in it once so the factory knows what to burn")
     elseif fuel and not ((prototypes.item[fuel].fuel_value or 0) > 0) then fail(e, "burns " .. fuel .. ", which has no fuel value")
     elseif not recipe then fail(e, "has no active recipe" .. (e.type == "furnace" and " (let it smelt once first)" or ""))
-    elseif qname(rq) ~= "normal" then fail(e, "crafts a " .. qname(rq) .. " quality recipe (quality is not supported yet)")
     elseif not item then fail(e, "cannot be placed from an item, so it cannot be returned")
     else
       local rproto = prototypes.recipe[recipe.name]
@@ -196,11 +208,9 @@ function C.compile_entities(entities, force)
         fail(e, string.format("is effectively stopped (speed %.5f of %.2f). Pyanodons farms and breeders need their creature module", e.crafting_speed or 0, nominal))
       end
       local modules = e.get_inventory(defines.inventory.crafter_modules)
-      if modules then
-        for _, c in pairs(modules.get_contents()) do
-          if module_has_quality(c) then fail(e, "has quality modules (quality is not supported yet)") end
-        end
-      end
+      -- Quality effect of modules and beacons together, as the machine receives it.
+      local qeffect = math.max(0, (e.effects and e.effects.quality) or 0)
+      local rqn = qname(rq)
       for _, b in pairs(e.get_beacons() or {}) do
         if not selected[b.unit_number] then
           if placing_item(b) then
@@ -215,9 +225,11 @@ function C.compile_entities(entities, force)
         local cons = e.consumption_bonus or 0
         local skey = recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons) .. "|" .. (fuel or "")
           .. "|" .. (ffuel or "") .. "|" .. (funit and string.format("%.3f", funit) or "")
+          .. "|" .. rqn .. "|" .. string.format("%.4f", qeffect)
         local s = steps[step_index[skey] or 0]
         if not s then
-          s = { recipe = recipe.name, productivity = prod, consumption = cons, speed = 0, power = 0, drain = 0,
+          s = { recipe = recipe.name, quality = rqn ~= "normal" and rqn or nil, quality_effect = qeffect > 0 and qeffect or nil,
+                productivity = prod, consumption = cons, speed = 0, power = 0, drain = 0,
                 progress = 0, machines = {}, count = 0, pollution_per_joule = {},
                 fuel = fuel, fuel_power = 0, pollution_per_tick = {},
                 fuel_fluid = ffuel, fuel_unit = funit, fuel_min_temp = fsrc and not fsrc.burns_fluid and ffuel and fluid_temp(e, ffuel) or nil }
@@ -291,7 +303,6 @@ function C.compile_entities(entities, force)
       local mods = b.get_inventory(defines.inventory.beacon_modules)
       if mods then
         for _, c in pairs(mods.get_contents()) do
-          if module_has_quality(c) then fail(b, "has quality modules (quality is not supported yet)") end
           add_item(escrow, escrow_index, c.name, c.quality, c.count)
         end
       end
@@ -309,17 +320,19 @@ function C.compile_entities(entities, force)
     machine_count = #machines,
     beacon_count = #beacons,
   }
-  local _, err = C.build(plan, 60, 4, 0)
+  local _, err = C.build(plan, 60, 4, 0, force)
   if err then return nil, { err } end
   return plan, nil
 end
 
 --- Build the engine's compiled form from a plan with current prototypes and settings.
 -- Returns compiled, nil or nil, error.
-function C.build(plan, dt, buffer_intervals, surcharge_pct)
+-- `force` (optional) caps quality upgrades at the qualities it has unlocked.
+function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   if type(plan) ~= "table" or plan.version ~= C.PLAN_VERSION or type(plan.steps) ~= "table" then
     return nil, "unknown plan format"
   end
+  local unlocked = force and force.valid and function(name) return force.is_quality_unlocked(name) end or nil
   local surcharge = 1 + (surcharge_pct or 0) / 100
   local steps, consumed, produced, flow, biggest = {}, {}, {}, {}, {}
   local ranges, temps, temp_flow = {}, {}, {}
@@ -357,8 +370,11 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
     if rate <= 0 then return nil, "recipe " .. s.recipe .. " has no crafting speed" end
     local power = s.power * surcharge
     local st = { rate = rate, energy_per_craft = power / rate, ingredients = {}, products = {}, recipe = s.recipe }
+    local rq = s.quality or "normal"
+    if not prototypes.quality[rq] then return nil, "quality " .. rq .. " no longer exists" end
+    local spread = C.quality_spread(rq, s.quality_effect or 0, unlocked)
     for _, ing in pairs(r.ingredients) do
-      local k = (ing.type == "fluid") and C.fkey(ing.name) or C.key(ing.name, "normal")
+      local k = (ing.type == "fluid") and C.fkey(ing.name) or C.key(ing.name, rq)
       if ing.type == "fluid" then
         local rg = ranges[k] or { min = -math.huge, max = math.huge }
         rg.min = math.max(rg.min, ing.minimum_temperature or -math.huge)
@@ -373,7 +389,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
     end
     for _, p in pairs(r.products) do
       local fluid = p.type == "fluid"
-      local k = fluid and C.fkey(p.name) or C.key(p.name, "normal")
+      local k = fluid and C.fkey(p.name) or C.key(p.name, rq)
       local temp
       if fluid then
         local fp = prototypes.fluid[p.name]
@@ -383,22 +399,44 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct)
       end
       local base = p.amount or ((p.amount_min or 0) + (p.amount_max or 0)) / 2
       local top = p.amount or p.amount_max or 0
-      local prob = p.independent_probability or p.probability or 1
+      -- Shared probability: one roll per craft picks among outputs (Py uranium separation gives one isotope
+      -- or the other). Each output's own long-run amount is still its share of the roll, and the factory
+      -- only promises long-run totals, so the expected value per product stays exact over time.
+      local sp = p.shared_probability
+      local share = sp and math.max(0, (sp.max or 1) - (sp.min or 0)) or 1
+      local prob = (p.independent_probability or p.probability or 1) * share
       local ignored = p.ignored_by_productivity or 0
       local extra = p.extra_count_fraction or 0
       local expected = prob * (base + extra + math.max(0, base - ignored) * s.productivity)
       local maxv = (top + (extra > 0 and 1 or 0)) * (1 + s.productivity)
       if not fluid then maxv = math.ceil(maxv) end
-      st.products[#st.products + 1] = { key = k, expected = expected, max = maxv, fluid = fluid or nil }
       if fluid then
+        st.products[#st.products + 1] = { key = k, expected = expected, max = maxv, fluid = true }
         -- Several producers of one fluid mix like in a pipe: flow-weighted temperature.
         local w = rate * expected
         temps[k] = ((temps[k] or 0) * (temp_flow[k] or 0) + temp * w) / math.max(1e-12, (temp_flow[k] or 0) + w)
         temp_flow[k] = (temp_flow[k] or 0) + w
+        biggest[k] = math.max(biggest[k] or 0, maxv)
+        produced[k] = true
+        flow[k] = (flow[k] or 0) + rate * dt * expected
+      else
+        -- Items split by quality (fluids have none). A whole craft can land on one quality, so each
+        -- quality's buffer must hold the whole batch.
+        local qs = (p.affected_by_quality == false) and { [rq] = 1 } or spread
+        local names = {}
+        for qn in pairs(qs) do names[#names + 1] = qn end
+        table.sort(names)
+        for _, qn in ipairs(names) do
+          local share_q = qs[qn]
+          if share_q > 1e-12 then
+            local kq = C.key(p.name, qn)
+            st.products[#st.products + 1] = { key = kq, expected = expected * share_q, max = maxv }
+            biggest[kq] = math.max(biggest[kq] or 0, maxv)
+            produced[kq] = true
+            flow[kq] = (flow[kq] or 0) + rate * dt * expected * share_q
+          end
+        end
       end
-      biggest[k] = math.max(biggest[k] or 0, maxv)
-      produced[k] = true
-      flow[k] = (flow[k] or 0) + rate * dt * expected
     end
     if s.fuel then
       -- Fuel is one more ingredient, in fractional units per craft; its burnt result (Py ash) is a product.
