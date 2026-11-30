@@ -1,0 +1,1 @@
+{"name":"hyper-spoilage-inserters","version":"0.0.1","title":"Hyper Factory Inserter Spoilage Experiment","author":"Hyper Factory","factorio_version":"2.1","dependencies":["base >= 2.1.25","space-age >= 2.1.25"]}
