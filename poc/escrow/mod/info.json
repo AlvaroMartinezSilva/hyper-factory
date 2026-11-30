@@ -1,0 +1,10 @@
+{
+  "name": "hyper-escrow-poc",
+  "version": "0.0.1",
+  "title": "Hyper equipment escrow PoC",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.25"
+  ]
+}
