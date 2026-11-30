@@ -43,11 +43,11 @@ These are rejected with a clear message and never simulated wrongly:
 
 See [progress](docs/PROGRESS.md) for the roadmap.
 
-**Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,937 visible Py recipes, adding the creature module or fuel a player would, and compresses it.
-- **Compiles:** 5,307 (76.5 %), which is 99.1 % of the 5,356 recipes the test can reach.
-- **Not measured:** 1,485 furnace recipes, because a script cannot set a furnace's recipe, and 96 recipes with no buildable machine.
-- **Rejected:** 1 by correlated outputs.
-- **Probably test limits:** 48 where the machine refuses the recipe.
+**Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,937 visible Py recipes, adding the creature module or fuel a player would, and compresses it. Furnaces are filled with their ingredients and run until they pick the recipe themselves.
+- **Compiles:** 6,839 (98.6 %).
+- **Not supported:** 96 recipes of the Py mega-farm, which is a rocket silo, not a crafting machine. A selected mega-farm is left standing, not compressed.
+- **Rejected:** 1 with correlated outputs (`uranium-seperation`).
+- **Test limit:** 1 furnace that picks a different recipe from the same ingredients.
 
 ## Tests and measurements
 

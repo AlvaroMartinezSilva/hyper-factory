@@ -92,3 +92,13 @@ The user proposed partial multi-step progress: run the steps whose inputs are pr
 - **Tests (all pass):** unit (17), vanilla, fluids, burner, blueprint, saspoil, py, and the new `pyfluidfuel` (anti-reflex-glass: 3 crafts, 1,222.2 gas per craft, exact).
 - **Py coverage `pycompile`:** 5,307 of 6,937 compile (76.5 %; 99.1 % of the 5,356 the test reaches). Not measured: 1,485 furnace recipes and 96 with no buildable machine. Rejected: 48 where the machine refuses the recipe (test artifact) and 1 with correlated outputs. Heat-pipe machines are still rejected by the compiler but none was reached by this test.
 - **Still not supported:** heat-pipe machines, quality, drills, labs, circuit network, Factory Planner import.
+
+## 2026-12-01: full Py coverage measurement
+
+`pycompile` now reaches every recipe a player can build a machine for:
+- **Furnaces.** A script cannot set a furnace's recipe, so 1,485 furnace recipes were never measured. Furnaces are now placed on a grid, filled with their ingredients and powered directly for 120 ticks, so they pick the recipe themselves; then they are compressed. Py barrel machines need the fluid before they accept the barrel.
+- **"Machine refuses recipe" (48) was a test artifact.** The test took the alphabetically first machine of the category, such as the vanilla chemical plant or centrifuge, which has too few fluid boxes for some Py recipes. It now tries every machine of the category. Modules go in after the recipe, because Py creature modules depend on it.
+- **Result:** 6,839 of 6,937 visible Py recipes compile (98.6 %).
+  - 96 are Py mega-farm recipes; the mega-farm is a rocket silo, not supported.
+  - 1 has correlated outputs (`uranium-seperation`).
+  - 1 furnace picks another recipe from the same ingredients (test limit).
