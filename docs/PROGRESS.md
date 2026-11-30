@@ -49,3 +49,18 @@ Follow-up experiments: [equipment escrow](POC_ESCROW.md) preserves two normal ma
 [Py module census](PY_MODULE_CENSUS.md): all 12,802 recipes, 772 machines and 327 modules in 57 categories, dumped from the running game. 1,278 recipes need a module to run at all (base speed effect -1). 2,054 use Py-only module categories, 2,012 have productivity-excluded outputs, 3,485 are probabilistic and 910 are script-unlocked. Only 2,210 recipes allow productivity. No module-required recipe lacks an eligible module, and no recipe raises on-crafted events. Factorio 2.1 renamed `category` to `categories` and uses `independent_probability`; both were caught and fixed during the census (ADR-006).
 
 The user proposed partial multi-step progress: run the steps whose inputs are present, keep intermediates buffered for later, and advance independent lines in parallel. It is recorded as ADR-007 and in SIMULATION_ENGINE.md, with whole crafts only, bounded buffers with back-pressure, deterministic proportional allocation for shared inputs, escrowed intermediates and event-driven sleeping. Next: implement it in the engine PoC with conservation and determinism tests, then fixtures per census flag (module-derived speed, productivity exclusion), and a Space Age census for spoilage and quality.
+
+## 2026-11-30 â€” playable 0.1.0
+
+- `mod/hyper-factory/` is a playable mod.
+  - Research, frame item, compressor selection tool, 5x5 factory with 16 linked-container ports, step engine (ADR-007), escrow, mine/replace with state in item tags, unpack, GUI panel, settings, pollution and statistics.
+- Unit tests: 17 engine tests pass, `tests/engine_spec.lua`. One of them covers a long craft that needs more energy than one update brings; that bug was found by the Py test and fixed.
+- In-game vanilla test passes. The compressed chain made 60 belts versus 58 native over 1,200 ticks, with exact ledgers through real inserters. The 10 % surcharge plus filling the gear buffer explains 15.8 MJ versus 12.2 MJ native.
+- In-game Py test passes:
+  - rc-mk01 without its numal module is rejected;
+  - with the module it compiles at the live speed 0.5;
+  - it crafts numal-mk02 (60 s per craft) twice in 142 s and returns barrels, cages and 50 % numal;
+  - every ledger is exact.
+- Benchmark measured; see PERFORMANCE_STRATEGY.md.
+- Not supported yet: fluids (the main blocker for real Py chains), fuel machines, quality, spoilage, drills, labs, circuit network, Factory Planner import, blueprint configuration.
+- Draft for the Super Factory discussion: SUPER_FACTORY_DISCUSSION.md. Posting needs the owner's portal login.

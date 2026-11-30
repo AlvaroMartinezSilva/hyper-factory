@@ -1,0 +1,10 @@
+{
+  "name": "hyper-factory",
+  "version": "0.1.0",
+  "title": "Hyper Factory",
+  "author": "Alvaro Martinez",
+  "homepage": "https://github.com/AlvaroMartinezSilva/hyper-factory",
+  "description": "Compress whole production chains into one simulated building. Machines, beacons and modules are kept in escrow and returned on unpack. Pyanodons is the primary target.",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.25", "? space-age", "? pymodpack"]
+}

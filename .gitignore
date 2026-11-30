@@ -6,3 +6,6 @@ research/sources/
 # Local Python tooling for tests.
 tools/.venv/
 __pycache__/
+
+# In-game test runs.
+tests/runs/

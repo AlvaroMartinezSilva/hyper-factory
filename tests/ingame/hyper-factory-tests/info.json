@@ -1,0 +1,8 @@
+{
+  "name": "hyper-factory-tests",
+  "version": "0.1.0",
+  "title": "Hyper Factory in-game tests",
+  "author": "Alvaro Martinez",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.25", "hyper-factory"]
+}
