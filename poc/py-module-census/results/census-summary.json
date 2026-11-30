@@ -1,0 +1,3680 @@
+{
+ "default_maximum_productivity": 1000000,
+ "factorio": "2.1.25",
+ "flags": {
+  "catalyst-or-cycle": 746,
+  "fluid-temperature": 233,
+  "hidden": 5861,
+  "machine-module-categories": 2054,
+  "module-required": 1278,
+  "module-required-in-some-machines": 29,
+  "no-visible-machine": 55,
+  "probabilistic": 3485,
+  "productivity-excluded-output": 2012,
+  "ranged-amount": 161,
+  "recipe-module-categories": 396,
+  "script-or-hidden-unlock": 910,
+  "shared-probability": 2
+ },
+ "mods": {
+  "base": "2.1.25",
+  "cargo-bays-and-unloaders": "1.0.2",
+  "elevated-rails": "2.1.25",
+  "enable-all-feature-flags": "1.1.0",
+  "hyper-py-module-census": "0.0.1",
+  "pyalienlife": "3.1.9",
+  "pyalienlifegraphics": "3.1.1",
+  "pyalienlifegraphics2": "3.1.0",
+  "pyalienlifegraphics3": "3.1.0",
+  "pyalternativeenergy": "3.2.12",
+  "pyalternativeenergygraphics": "3.1.1",
+  "pycoalprocessing": "3.1.9",
+  "pycoalprocessinggraphics": "3.1.1",
+  "pyfusionenergy": "3.1.6",
+  "pyfusionenergygraphics": "3.1.1",
+  "pyhightech": "3.1.5",
+  "pyhightechgraphics": "3.1.1",
+  "pyindustry": "3.1.6",
+  "pyindustrygraphics": "3.1.1",
+  "pymodpack": "3.1.0",
+  "pypetroleumhandling": "3.1.5",
+  "pypetroleumhandlinggraphics": "3.1.1",
+  "pypostprocessing": "3.1.8",
+  "pyrawores": "3.1.4",
+  "pyraworesgraphics": "3.1.1",
+  "quality": "2.1.25",
+  "recycler": "2.1.25"
+ },
+ "module_categories": {
+  "antelope": 6,
+  "arqad": 5,
+  "arthurian": 5,
+  "arum": 9,
+  "auog": 5,
+  "bhoddos": 5,
+  "bioprinting": 1,
+  "compost-plant": 1,
+  "cottongut": 8,
+  "creature-chamber": 2,
+  "cridren": 2,
+  "data-array": 2,
+  "dhilmos": 10,
+  "digosaurus": 6,
+  "dingrits": 5,
+  "efficiency": 3,
+  "fawogae": 9,
+  "fish": 4,
+  "grod": 8,
+  "guar": 8,
+  "kicalk": 4,
+  "kmauts": 4,
+  "korlex": 8,
+  "moondrop": 12,
+  "moss": 6,
+  "mukmoux": 8,
+  "navens": 9,
+  "numal": 4,
+  "phadai": 8,
+  "phagnot": 4,
+  "productivity": 3,
+  "quality": 3,
+  "ralesia": 8,
+  "rennea": 5,
+  "sap-mk01": 1,
+  "sap-mk02": 1,
+  "sap-mk03": 1,
+  "sap-mk04": 1,
+  "sawblade": 4,
+  "scrondrix": 8,
+  "seaweed": 8,
+  "simik": 4,
+  "speed": 3,
+  "sponge": 4,
+  "tree": 8,
+  "trits": 8,
+  "tuuphra": 6,
+  "ulric": 8,
+  "vatbrain": 4,
+  "vonix": 12,
+  "vrauks": 8,
+  "xeno": 12,
+  "xyhiphoe": 4,
+  "yaedols": 8,
+  "yotoi": 4,
+  "zipir": 8,
+  "zungror": 12
+ },
+ "modules_most_needed": {
+  "arqad": 63,
+  "arqad-mk02": 63,
+  "arqad-mk03": 63,
+  "arqad-mk04": 63,
+  "cags-module": 60,
+  "heated-pads-module-mk01": 63,
+  "heated-pads-module-mk02": 63,
+  "heated-pads-module-mk03": 63,
+  "heated-pads-module-mk04": 63,
+  "mukmoux": 57,
+  "mukmoux-mk02": 57,
+  "mukmoux-mk03": 57,
+  "mukmoux-mk04": 57,
+  "scrondrix": 57,
+  "scrondrix-mk02": 57,
+  "scrondrix-mk03": 57,
+  "scrondrix-mk04": 57,
+  "simik": 59,
+  "simik-mk02": 59,
+  "simik-mk03": 59,
+  "simik-mk04": 59,
+  "ulric": 66,
+  "ulric-mk02": 66,
+  "ulric-mk03": 66,
+  "ulric-mk04": 66
+ },
+ "modules_total": 327,
+ "recipe_effects_profile": {
+  "productivity=False,quality=False": 896,
+  "productivity=False,quality=True": 9696,
+  "productivity=True,quality=False": 6,
+  "productivity=True,quality=True": 2204
+ },
+ "recipes_flagged": 9453,
+ "recipes_total": 12802,
+ "remote_interfaces": [
+  "caravans",
+  "create_statistics_page",
+  "fp-integration-pyalienlife",
+  "fp-integration-pycoalprocessing",
+  "on_nth_tick",
+  "py-drilling",
+  "py_beacons",
+  "pycoalprocessing",
+  "pywiki",
+  "pywiki_caravan_manager",
+  "pywiki_spreadsheets",
+  "pywiki_turd_page"
+ ],
+ "special_machines": {
+  "advanced-bio-reactor-mk01-turd1": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk01-turd2": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk01-turd3": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk02-turd1": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk02-turd2": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk02-turd3": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk03-turd1": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 6,
+   "module_slots": 5,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk03-turd2": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 6,
+   "module_slots": 5,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk03-turd3": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 6,
+   "module_slots": 5,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk04-turd1": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 8,
+   "module_slots": 6,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk04-turd2": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 8,
+   "module_slots": 6,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "advanced-bio-reactor-mk04-turd3": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 8,
+   "module_slots": 6,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "aluminium-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "antelope-enclosure-mk01": {
+   "allowed_module_categories": [
+    "antelope"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.19999999999999998,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "antimony-drill-mk01": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "consumption": 9
+   },
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "antimony-drill-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "consumption": 9
+   },
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "antimony-drill-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "consumption": 9
+   },
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "antimony-drill-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "consumption": 9
+   },
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "arqad-hive-mk01": {
+   "allowed_module_categories": [
+    "arqad"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arqad-hive-mk02": {
+   "allowed_module_categories": [
+    "arqad"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arqad-hive-mk03": {
+   "allowed_module_categories": [
+    "arqad"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arqad-hive-mk04": {
+   "allowed_module_categories": [
+    "arqad"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arthurian-pen-mk01": {
+   "allowed_module_categories": [
+    "arthurian"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arthurian-pen-mk02": {
+   "allowed_module_categories": [
+    "arthurian"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arthurian-pen-mk03": {
+   "allowed_module_categories": [
+    "arthurian"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 24,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "arthurian-pen-mk04": {
+   "allowed_module_categories": [
+    "arthurian"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 32,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "auog-paddock-mk01": {
+   "allowed_module_categories": [
+    "auog"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "auog-paddock-mk02": {
+   "allowed_module_categories": [
+    "auog"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "auog-paddock-mk03": {
+   "allowed_module_categories": [
+    "auog"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "auog-paddock-mk04": {
+   "allowed_module_categories": [
+    "auog"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "bhoddos-culture-mk01": {
+   "allowed_module_categories": [
+    "bhoddos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "bhoddos-culture-mk02": {
+   "allowed_module_categories": [
+    "bhoddos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "bhoddos-culture-mk03": {
+   "allowed_module_categories": [
+    "bhoddos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "bhoddos-culture-mk04": {
+   "allowed_module_categories": [
+    "bhoddos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "bio-printer-mk01": {
+   "allowed_module_categories": [
+    "bioprinting",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-printer-mk02": {
+   "allowed_module_categories": [
+    "bioprinting",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-printer-mk03": {
+   "allowed_module_categories": [
+    "bioprinting",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 3,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-printer-mk04": {
+   "allowed_module_categories": [
+    "bioprinting",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 4,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-reactor-mk01": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-reactor-mk02": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-reactor-mk03": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 3,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "bio-reactor-mk04": {
+   "allowed_module_categories": [
+    "bio-reactor",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 4,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "borax-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "borax-mine-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "borax-mine-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "borax-mine-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "cadaveric-arum-mk01": {
+   "allowed_module_categories": [
+    "arum"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "cadaveric-arum-mk02": {
+   "allowed_module_categories": [
+    "arum"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "cadaveric-arum-mk03": {
+   "allowed_module_categories": [
+    "arum"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 12,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "cadaveric-arum-mk04": {
+   "allowed_module_categories": [
+    "arum"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "chromium-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "coal-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "compost-plant-mk01": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk01-turd": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {
+    "productivity": 0.05
+   },
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk02": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk02-turd": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {
+    "productivity": 0.1
+   },
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk03": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 3,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk03-turd": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {
+    "productivity": 0.15
+   },
+   "crafting_speed": 3,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk04": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 4,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "compost-plant-mk04-turd": {
+   "allowed_module_categories": [
+    "compost-plant",
+    "efficiency",
+    "speed"
+   ],
+   "base_effect": {
+    "productivity": 0.2
+   },
+   "crafting_speed": 4,
+   "module_slots": 4,
+   "needs_module": false,
+   "type": "furnace"
+  },
+  "copper-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "cridren-enclosure-mk01": {
+   "allowed_module_categories": [
+    "cridren"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "cridren-enclosure-mk02": {
+   "allowed_module_categories": [
+    "cridren"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "cridren-enclosure-mk03": {
+   "allowed_module_categories": [
+    "cridren"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "cridren-enclosure-mk04": {
+   "allowed_module_categories": [
+    "cridren"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "data-array": {
+   "allowed_module_categories": [
+    "data-array",
+    "efficiency",
+    "productivity",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 1,
+   "module_slots": 5,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "dhilmos-pool-mk01": {
+   "allowed_module_categories": [
+    "dhilmos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 5,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dhilmos-pool-mk02": {
+   "allowed_module_categories": [
+    "dhilmos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dhilmos-pool-mk03": {
+   "allowed_module_categories": [
+    "dhilmos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 15,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dhilmos-pool-mk04": {
+   "allowed_module_categories": [
+    "dhilmos"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.15,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "diamond-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "dingrits-pack-mk01": {
+   "allowed_module_categories": [
+    "dingrits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dingrits-pack-mk02": {
+   "allowed_module_categories": [
+    "dingrits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dingrits-pack-mk03": {
+   "allowed_module_categories": [
+    "dingrits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dingrits-pack-mk04": {
+   "allowed_module_categories": [
+    "dingrits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "dino-dig-site": {
+   "allowed_module_categories": [
+    "digosaurus"
+   ],
+   "base_effect": {},
+   "crafting_speed": 1,
+   "module_slots": 4,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "electric-mining-drill": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "ez-ranch-mk01": {
+   "allowed_module_categories": [
+    "korlex"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ez-ranch-mk02": {
+   "allowed_module_categories": [
+    "korlex"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05000000000000001,
+   "module_slots": 32,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ez-ranch-mk03": {
+   "allowed_module_categories": [
+    "korlex"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ez-ranch-mk04": {
+   "allowed_module_categories": [
+    "korlex"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.04999999999999999,
+   "module_slots": 52,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fawogae-plantation-mk01": {
+   "allowed_module_categories": [
+    "fawogae"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fawogae-plantation-mk02": {
+   "allowed_module_categories": [
+    "fawogae"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fawogae-plantation-mk03": {
+   "allowed_module_categories": [
+    "fawogae"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fawogae-plantation-mk04": {
+   "allowed_module_categories": [
+    "fawogae"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk01": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 7,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk01-turd": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 7,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk02": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 14,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk02-turd": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 14,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk03": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 21,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk03-turd": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 21,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk04": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 28,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fish-farm-mk04-turd": {
+   "allowed_module_categories": [
+    "fish"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 28,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "flora-collector-mk01": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "flora-collector-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "flora-collector-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "flora-collector-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "fusion-reactor-mk01": {
+   "allowed_module_categories": [
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 10,
+   "module_slots": 6,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "fusion-reactor-mk02": {
+   "allowed_module_categories": [
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 20,
+   "module_slots": 6,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "fwf-mk01": {
+   "allowed_module_categories": [
+    "tree"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fwf-mk02": {
+   "allowed_module_categories": [
+    "tree"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fwf-mk03": {
+   "allowed_module_categories": [
+    "tree"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "fwf-mk04": {
+   "allowed_module_categories": [
+    "tree"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "grods-swamp-mk01": {
+   "allowed_module_categories": [
+    "grod"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 7,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "grods-swamp-mk02": {
+   "allowed_module_categories": [
+    "grod"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 14,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "grods-swamp-mk03": {
+   "allowed_module_categories": [
+    "grod"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 21,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "grods-swamp-mk04": {
+   "allowed_module_categories": [
+    "grod"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.14285714285714285,
+   "module_slots": 28,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "guar-gum-plantation": {
+   "allowed_module_categories": [
+    "guar"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "guar-gum-plantation-mk02": {
+   "allowed_module_categories": [
+    "guar"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 32,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "guar-gum-plantation-mk03": {
+   "allowed_module_categories": [
+    "guar"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 48,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "guar-gum-plantation-mk04": {
+   "allowed_module_categories": [
+    "guar"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 64,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "harvester": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "hidden-beacon-vatbrain": {
+   "allowed_module_categories": [
+    "vatbrain"
+   ],
+   "base_effect": null,
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": false,
+   "type": "beacon"
+  },
+  "iron-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "kicalk-plantation-mk01": {
+   "allowed_module_categories": [
+    "kicalk"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.025,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kicalk-plantation-mk02": {
+   "allowed_module_categories": [
+    "kicalk"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.025,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kicalk-plantation-mk03": {
+   "allowed_module_categories": [
+    "kicalk"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.025,
+   "module_slots": 60,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kicalk-plantation-mk04": {
+   "allowed_module_categories": [
+    "kicalk"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.025,
+   "module_slots": 80,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kmauts-enclosure-mk01": {
+   "allowed_module_categories": [
+    "kmauts"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.068,
+   "module_slots": 50,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kmauts-enclosure-mk02": {
+   "allowed_module_categories": [
+    "kmauts"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.068,
+   "module_slots": 100,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kmauts-enclosure-mk03": {
+   "allowed_module_categories": [
+    "kmauts"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.068,
+   "module_slots": 150,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "kmauts-enclosure-mk04": {
+   "allowed_module_categories": [
+    "kmauts"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.068,
+   "module_slots": 200,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "lab": {
+   "allowed_module_categories": [
+    "vatbrain"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 0,
+   "needs_module": false,
+   "type": "lab"
+  },
+  "lead-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "mo-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "moondrop-greenhouse-mk01": {
+   "allowed_module_categories": [
+    "moondrop"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moondrop-greenhouse-mk02": {
+   "allowed_module_categories": [
+    "moondrop"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 32,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moondrop-greenhouse-mk03": {
+   "allowed_module_categories": [
+    "moondrop"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 48,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moondrop-greenhouse-mk04": {
+   "allowed_module_categories": [
+    "moondrop"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0625,
+   "module_slots": 64,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moss-farm-mk01": {
+   "allowed_module_categories": [
+    "moss"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.06666666666666667,
+   "module_slots": 15,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moss-farm-mk02": {
+   "allowed_module_categories": [
+    "moss"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.06666666666666667,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moss-farm-mk03": {
+   "allowed_module_categories": [
+    "moss"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.06666666666666667,
+   "module_slots": 45,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "moss-farm-mk04": {
+   "allowed_module_categories": [
+    "moss"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.06666666666666667,
+   "module_slots": 60,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "mukmoux-pasture-mk01": {
+   "allowed_module_categories": [
+    "mukmoux"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.2,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "mukmoux-pasture-mk02": {
+   "allowed_module_categories": [
+    "mukmoux"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.2,
+   "module_slots": 15,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "mukmoux-pasture-mk03": {
+   "allowed_module_categories": [
+    "mukmoux"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.2,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "mukmoux-pasture-mk04": {
+   "allowed_module_categories": [
+    "mukmoux"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.2,
+   "module_slots": 25,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "natural-gas-derrick-mk01": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "natural-gas-derrick-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "natural-gas-derrick-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "natural-gas-derrick-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "navens-culture-mk01": {
+   "allowed_module_categories": [
+    "navens"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.02,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "navens-culture-mk02": {
+   "allowed_module_categories": [
+    "navens"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.02,
+   "module_slots": 7,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "navens-culture-mk03": {
+   "allowed_module_categories": [
+    "navens"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.02,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "navens-culture-mk04": {
+   "allowed_module_categories": [
+    "navens"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.02,
+   "module_slots": 14,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "nexelit-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "nickel-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "niobium-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "numal-reef-mk01": {
+   "allowed_module_categories": [
+    "numal"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.375,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "numal-reef-mk02": {
+   "allowed_module_categories": [
+    "numal"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.375,
+   "module_slots": 12,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "numal-reef-mk03": {
+   "allowed_module_categories": [
+    "numal"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.375,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "numal-reef-mk04": {
+   "allowed_module_categories": [
+    "numal"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.375,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "oil-derrick-mk01": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-derrick-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-derrick-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-derrick-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-sand-extractor-mk01": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-sand-extractor-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-sand-extractor-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "oil-sand-extractor-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "particle-accelerator-mk01": {
+   "allowed_module_categories": [
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "particle-accelerator-mk02": {
+   "allowed_module_categories": [
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 2,
+   "module_slots": 2,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "particle-accelerator-mk03": {
+   "allowed_module_categories": [
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 3,
+   "module_slots": 3,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "particle-accelerator-mk04": {
+   "allowed_module_categories": [
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": 4,
+   "module_slots": 4,
+   "needs_module": false,
+   "type": "assembling-machine"
+  },
+  "phadai-enclosure-mk01": {
+   "allowed_module_categories": [
+    "phadai"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.4,
+   "module_slots": 5,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phadai-enclosure-mk02": {
+   "allowed_module_categories": [
+    "phadai"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.4000000000000001,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phadai-enclosure-mk03": {
+   "allowed_module_categories": [
+    "phadai"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.4,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phadai-enclosure-mk04": {
+   "allowed_module_categories": [
+    "phadai"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.39999999999999997,
+   "module_slots": 13,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phagnot-corral-mk01": {
+   "allowed_module_categories": [
+    "phagnot"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phagnot-corral-mk02": {
+   "allowed_module_categories": [
+    "phagnot"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phagnot-corral-mk03": {
+   "allowed_module_categories": [
+    "phagnot"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phagnot-corral-mk04": {
+   "allowed_module_categories": [
+    "phagnot"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "phosphate-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "phosphate-mine-02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "prandium-lab-mk01": {
+   "allowed_module_categories": [
+    "cottongut"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "prandium-lab-mk02": {
+   "allowed_module_categories": [
+    "cottongut"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "prandium-lab-mk03": {
+   "allowed_module_categories": [
+    "cottongut"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 60,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "prandium-lab-mk04": {
+   "allowed_module_categories": [
+    "cottongut"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 80,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "pumpjack": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "quartz-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "ralesia-plantation-mk01": {
+   "allowed_module_categories": [
+    "ralesia"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08333333333333331,
+   "module_slots": 12,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ralesia-plantation-mk02": {
+   "allowed_module_categories": [
+    "ralesia"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08333333333333331,
+   "module_slots": 24,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ralesia-plantation-mk03": {
+   "allowed_module_categories": [
+    "ralesia"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08333333333333331,
+   "module_slots": 36,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ralesia-plantation-mk04": {
+   "allowed_module_categories": [
+    "ralesia"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08333333333333331,
+   "module_slots": 48,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rare-earth-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "rc-mk01": {
+   "allowed_module_categories": [
+    "arqad",
+    "arthurian",
+    "auog",
+    "cottongut",
+    "dhilmos",
+    "dingrits",
+    "kmauts",
+    "korlex",
+    "mukmoux",
+    "numal",
+    "phadai",
+    "phagnot",
+    "scrondrix",
+    "simik",
+    "trits",
+    "ulric",
+    "vonix",
+    "vrauks",
+    "xeno",
+    "xyhiphoe",
+    "zipir",
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rc-mk02": {
+   "allowed_module_categories": [
+    "arqad",
+    "arthurian",
+    "auog",
+    "cottongut",
+    "dhilmos",
+    "dingrits",
+    "kmauts",
+    "korlex",
+    "mukmoux",
+    "numal",
+    "phadai",
+    "phagnot",
+    "scrondrix",
+    "simik",
+    "trits",
+    "ulric",
+    "vonix",
+    "vrauks",
+    "xeno",
+    "xyhiphoe",
+    "zipir",
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rc-mk03": {
+   "allowed_module_categories": [
+    "arqad",
+    "arthurian",
+    "auog",
+    "cottongut",
+    "dhilmos",
+    "dingrits",
+    "kmauts",
+    "korlex",
+    "mukmoux",
+    "numal",
+    "phadai",
+    "phagnot",
+    "scrondrix",
+    "simik",
+    "trits",
+    "ulric",
+    "vonix",
+    "vrauks",
+    "xeno",
+    "xyhiphoe",
+    "zipir",
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rc-mk04": {
+   "allowed_module_categories": [
+    "arqad",
+    "arthurian",
+    "auog",
+    "cottongut",
+    "dhilmos",
+    "dingrits",
+    "kmauts",
+    "korlex",
+    "mukmoux",
+    "numal",
+    "phadai",
+    "phagnot",
+    "scrondrix",
+    "simik",
+    "trits",
+    "ulric",
+    "vonix",
+    "vrauks",
+    "xeno",
+    "xyhiphoe",
+    "zipir",
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "regolite-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "rennea-plantation-mk01": {
+   "allowed_module_categories": [
+    "rennea"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.20833333333333334,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rennea-plantation-mk02": {
+   "allowed_module_categories": [
+    "rennea"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.20833333333333334,
+   "module_slots": 60,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rennea-plantation-mk03": {
+   "allowed_module_categories": [
+    "rennea"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.20833333333333331,
+   "module_slots": 90,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "rennea-plantation-mk04": {
+   "allowed_module_categories": [
+    "rennea"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.20833333333333334,
+   "module_slots": 120,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "salt-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "consumption": 9
+   },
+   "crafting_speed": null,
+   "module_slots": 5,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "sap-extractor-mk01": {
+   "allowed_module_categories": [
+    "sap-mk01",
+    "sap-mk02",
+    "sap-mk03",
+    "sap-mk04"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk01-legacy": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk02": {
+   "allowed_module_categories": [
+    "sap-mk01",
+    "sap-mk02",
+    "sap-mk03",
+    "sap-mk04"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk02-legacy": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk03": {
+   "allowed_module_categories": [
+    "sap-mk01",
+    "sap-mk02",
+    "sap-mk03",
+    "sap-mk04"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk03-legacy": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk04": {
+   "allowed_module_categories": [
+    "sap-mk01",
+    "sap-mk02",
+    "sap-mk03",
+    "sap-mk04"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sap-extractor-mk04-legacy": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "scrondrix-pen-mk01": {
+   "allowed_module_categories": [
+    "scrondrix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.19999999999999998,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "scrondrix-pen-mk02": {
+   "allowed_module_categories": [
+    "scrondrix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.19999999999999998,
+   "module_slots": 12,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "scrondrix-pen-mk03": {
+   "allowed_module_categories": [
+    "scrondrix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.19999999999999998,
+   "module_slots": 18,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "scrondrix-pen-mk04": {
+   "allowed_module_categories": [
+    "scrondrix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.19999999999999998,
+   "module_slots": 24,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "seaweed-crop-mk01": {
+   "allowed_module_categories": [
+    "seaweed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "seaweed-crop-mk02": {
+   "allowed_module_categories": [
+    "seaweed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "seaweed-crop-mk03": {
+   "allowed_module_categories": [
+    "seaweed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "seaweed-crop-mk04": {
+   "allowed_module_categories": [
+    "seaweed"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "simik-den-mk01": {
+   "allowed_module_categories": [
+    "simik"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08,
+   "module_slots": 5,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "simik-den-mk02": {
+   "allowed_module_categories": [
+    "simik"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "simik-den-mk03": {
+   "allowed_module_categories": [
+    "simik"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08000000000000002,
+   "module_slots": 15,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "simik-den-mk04": {
+   "allowed_module_categories": [
+    "simik"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sponge-culture-mk01": {
+   "allowed_module_categories": [
+    "sponge"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sponge-culture-mk02": {
+   "allowed_module_categories": [
+    "sponge"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sponge-culture-mk03": {
+   "allowed_module_categories": [
+    "sponge"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 24,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sponge-culture-mk04": {
+   "allowed_module_categories": [
+    "sponge"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.125,
+   "module_slots": 32,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "sulfur-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {
+    "consumption": 9
+   },
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "tar-extractor-mk01": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "tar-extractor-mk02": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "tar-extractor-mk03": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "tar-extractor-mk04": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "tin-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "titanium-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "trits-reef-mk01": {
+   "allowed_module_categories": [
+    "trits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.8,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "trits-reef-mk02": {
+   "allowed_module_categories": [
+    "trits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.8,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "trits-reef-mk03": {
+   "allowed_module_categories": [
+    "trits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.8000000000000002,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "trits-reef-mk04": {
+   "allowed_module_categories": [
+    "trits"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.8,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "tuuphra-plantation-mk01": {
+   "allowed_module_categories": [
+    "tuuphra"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.12,
+   "module_slots": 5,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "tuuphra-plantation-mk02": {
+   "allowed_module_categories": [
+    "tuuphra"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.12,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "tuuphra-plantation-mk03": {
+   "allowed_module_categories": [
+    "tuuphra"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.11999999999999997,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "tuuphra-plantation-mk04": {
+   "allowed_module_categories": [
+    "tuuphra"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.12,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ulric-corral-mk01": {
+   "allowed_module_categories": [
+    "ulric"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.25,
+   "module_slots": 8,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ulric-corral-mk02": {
+   "allowed_module_categories": [
+    "ulric"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.25,
+   "module_slots": 16,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ulric-corral-mk03": {
+   "allowed_module_categories": [
+    "ulric"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.25,
+   "module_slots": 24,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "ulric-corral-mk04": {
+   "allowed_module_categories": [
+    "ulric"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.25,
+   "module_slots": 32,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "uranium-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "uranium-mining-drill": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "vonix-den-mk01": {
+   "allowed_module_categories": [
+    "vonix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.6,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vonix-den-mk02": {
+   "allowed_module_categories": [
+    "vonix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.6,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vonix-den-mk03": {
+   "allowed_module_categories": [
+    "vonix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.6,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vonix-den-mk04": {
+   "allowed_module_categories": [
+    "vonix"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.6,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vrauks-paddock-mk01": {
+   "allowed_module_categories": [
+    "vrauks"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vrauks-paddock-mk02": {
+   "allowed_module_categories": [
+    "vrauks"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vrauks-paddock-mk03": {
+   "allowed_module_categories": [
+    "vrauks"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "vrauks-paddock-mk04": {
+   "allowed_module_categories": [
+    "vrauks"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.05,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "wpu-mk01-turd": {
+   "allowed_module_categories": [
+    "sawblade"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "wpu-mk02-turd": {
+   "allowed_module_categories": [
+    "sawblade"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "wpu-mk03-turd": {
+   "allowed_module_categories": [
+    "sawblade"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 9,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "wpu-mk04-turd": {
+   "allowed_module_categories": [
+    "sawblade"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 12,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xenopen-mk01": {
+   "allowed_module_categories": [
+    "xeno"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08888888888888889,
+   "module_slots": 9,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xenopen-mk02": {
+   "allowed_module_categories": [
+    "xeno"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08888888888888889,
+   "module_slots": 18,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xenopen-mk03": {
+   "allowed_module_categories": [
+    "xeno"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.0888888888888889,
+   "module_slots": 27,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xenopen-mk04": {
+   "allowed_module_categories": [
+    "xeno"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.08888888888888889,
+   "module_slots": 36,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xyhiphoe-pool-mk01": {
+   "allowed_module_categories": [
+    "xyhiphoe"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xyhiphoe-pool-mk02": {
+   "allowed_module_categories": [
+    "xyhiphoe"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xyhiphoe-pool-mk03": {
+   "allowed_module_categories": [
+    "xyhiphoe"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "xyhiphoe-pool-mk04": {
+   "allowed_module_categories": [
+    "xyhiphoe"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 1,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yaedols-culture-mk01": {
+   "allowed_module_categories": [
+    "yaedols"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yaedols-culture-mk02": {
+   "allowed_module_categories": [
+    "yaedols"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 6,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yaedols-culture-mk03": {
+   "allowed_module_categories": [
+    "yaedols"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 9,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yaedols-culture-mk04": {
+   "allowed_module_categories": [
+    "yaedols"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.3333333333333333,
+   "module_slots": 12,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yotoi-aloe-orchard-mk01": {
+   "allowed_module_categories": [
+    "yotoi"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.13131313131313133,
+   "module_slots": 33,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yotoi-aloe-orchard-mk02": {
+   "allowed_module_categories": [
+    "yotoi"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.13131313131313133,
+   "module_slots": 66,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yotoi-aloe-orchard-mk03": {
+   "allowed_module_categories": [
+    "yotoi"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.13131313131313133,
+   "module_slots": 99,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "yotoi-aloe-orchard-mk04": {
+   "allowed_module_categories": [
+    "yotoi"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.13131313131313133,
+   "module_slots": 132,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zinc-mine": {
+   "allowed_module_categories": [
+    "efficiency",
+    "productivity",
+    "quality",
+    "speed"
+   ],
+   "base_effect": {},
+   "crafting_speed": null,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "mining-drill"
+  },
+  "zipir-reef-mk01": {
+   "allowed_module_categories": [
+    "zipir"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 10,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zipir-reef-mk02": {
+   "allowed_module_categories": [
+    "zipir"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 20,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zipir-reef-mk03": {
+   "allowed_module_categories": [
+    "zipir"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 30,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zipir-reef-mk04": {
+   "allowed_module_categories": [
+    "zipir"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.1,
+   "module_slots": 40,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zungror-lair-mk01": {
+   "allowed_module_categories": [
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 1,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zungror-lair-mk02": {
+   "allowed_module_categories": [
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 2,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zungror-lair-mk03": {
+   "allowed_module_categories": [
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 3,
+   "needs_module": true,
+   "type": "assembling-machine"
+  },
+  "zungror-lair-mk04": {
+   "allowed_module_categories": [
+    "zungror"
+   ],
+   "base_effect": {
+    "speed": -1
+   },
+   "crafting_speed": 0.5,
+   "module_slots": 4,
+   "needs_module": true,
+   "type": "assembling-machine"
+  }
+ }
+}

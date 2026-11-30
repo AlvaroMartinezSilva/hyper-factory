@@ -28,3 +28,15 @@ The user explicitly prioritizes these interactions. Inspection of the pinned ups
 A machine loading successfully is not evidence these effects are modeled. Compilation must reject combinations whose final effects, script behavior or cost cannot be established; a missing module is never treated as present. Native-versus-compressed fixtures and lossless inventory ownership remain mandatory.
 
 The [executed module fixture](POC_PY_MODULES.md) confirms `numal-mk02` in a real `rc-mk01`: `numal` is accepted, a speed module rejected, and the biological module raised observed crafting speed from 0.00005 to 0.5. One craft returned barrels and a cage. Power was supplied artificially; a single probabilistic outcome is not validation of the distribution. These observations are requirements for a future adapter, not implemented compatibility.
+
+## Full runtime census
+
+The [module census](PY_MODULE_CENSUS.md) enumerates every final runtime prototype of the pinned Py set, and its CSV is the acceptance list for the compiler:
+- 1,278 recipes run only with a module: the speed comes entirely from the module.
+- 396 restrict module categories at recipe level.
+- 2,054 run on machines with Py-specific module categories.
+- 2,012 exclude part of their output from productivity.
+- 3,485 have probabilistic outputs.
+- 910 are unlocked only by script.
+
+Only 2,210 of the 12,802 recipes allow productivity at all. Each flag stays unsupported until a native fixture passes for that mechanic.

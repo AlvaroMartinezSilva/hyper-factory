@@ -1,0 +1,8 @@
+{
+  "name": "hyper-py-module-census",
+  "version": "0.0.1",
+  "title": "Hyper Py module census",
+  "author": "Hyper Factory",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.25"]
+}
