@@ -65,7 +65,21 @@ script.on_event(defines.events.on_tick, function(e)
     -- A burner drill on coal, count 2, no fuel chosen.
     o = overview(player)
     form = find(o, "hf_line_form")
+    -- Before a machine is picked, only the machine field is usable; picking one switches on what it uses.
+    check(not form["hf_line_recipe"].enabled and not form["hf_line_resource"].enabled and not form["hf_line_fuel"].enabled,
+      "recipe, ore and fuel wait for the machine")
+    check(has_text(o, "1. Machine") and has_text(o, "A line is a group of identical machines"), "the form explains itself")
+    form["hf_line_machine"].elem_value = "assembling-machine-1"
+    remote.call(HF, "gui_elem", form["hf_line_machine"], player.index)
+    check(form["hf_line_recipe"].enabled and not form["hf_line_resource"].enabled and not form["hf_line_fuel"].enabled,
+      "an assembler: recipe only")
+    local cats = {}
+    for _, f in ipairs(form["hf_line_recipe"].elem_filters or {}) do if f.filter == "category" then cats[f.category] = true end end
+    check(cats["crafting"] and not cats["smelting"], "only the assembler's recipes are listed: " .. serpent.line(form["hf_line_recipe"].elem_filters))
     form["hf_line_machine"].elem_value = "burner-mining-drill"
+    remote.call(HF, "gui_elem", form["hf_line_machine"], player.index)
+    check(not form["hf_line_recipe"].enabled and form["hf_line_resource"].enabled and form["hf_line_fuel"].enabled,
+      "a burner drill: ore and fuel")
     form["hf_line_resource"].elem_value = "coal"
     form["hf_line_count"].text = "2"
     click(player, find(o, "hyper_factory_lib_line_add"))

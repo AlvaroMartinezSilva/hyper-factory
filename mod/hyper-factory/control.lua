@@ -264,6 +264,7 @@ end)
 script.on_event(defines.events.on_gui_click, G.on_click)
 script.on_event(defines.events.on_gui_confirmed, M.on_text)
 script.on_event(defines.events.on_gui_selection_state_changed, M.on_text)
+script.on_event(defines.events.on_gui_elem_changed, M.on_elem)
 
 -- Click the building itself (as with a chest): open its input port, which shows the panel.
 local function open_building(player_index)
@@ -349,6 +350,7 @@ remote.add_interface("hyper-factory", {
   remove_line = function(id, index) return F.remove_line(id, index) end,
   set_paused = function(id, paused) return F.set_paused(id, paused) end,
   gui_click = function(element, player_index, shift) G.on_click({ element = element, player_index = player_index, shift = shift }) end,
+  gui_elem = function(element, player_index) M.on_elem({ element = element, player_index = player_index }) end,
   -- Output multiplier: run n copies of the plan's machines (taken from the input port). Returns true or false, reason.
   set_multiplier = function(id, n) return F.set_target(id, n) end,
   blueprint_tags = function(id) return F.blueprint_tags(id) end,

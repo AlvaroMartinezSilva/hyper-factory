@@ -224,27 +224,51 @@ end
 
 local function forms(parent, plan_id)
   parent.add({ type = "line" }).style.top_margin = 6
-  parent.add({ type = "label", caption = "Add a line (makes a new version)", style = "caption_label" })
-  local form = parent.add({ type = "flow", direction = "horizontal", name = "hf_line_form" })
-  form.style.vertical_align = "center"
+  parent.add({ type = "label", caption = "Add a line by hand (makes a new version)", style = "caption_label" })
+  local help = parent.add({ type = "label", caption = "A line is a group of identical machines. 1: pick the machine. 2: pick what it makes "
+    .. "(a recipe, or the ore for a drill). 3: how many machines. 4: fuel, only if it burns fuel. Then Add. "
+    .. "Lines added here have no modules or beacons; for those, select built machines with the compressor or import from Factory Planner." })
+  help.style.single_line = false
+  help.style.maximal_width = 500
+  help.style.font_color = MUTED
+  -- A table so each field has its title above it; the fields are still direct children of hf_line_form.
+  local form = parent.add({ type = "table", column_count = 6, name = "hf_line_form" })
+  form.style.horizontal_spacing = 12
+  for _, h in ipairs({ "1. Machine", "2. Recipe", "2. Ore (drills)", "3. How many", "4. Fuel", "" }) do
+    form.add({ type = "label", caption = h }).style.font = "default-small"
+  end
   form.add({ type = "choose-elem-button", name = "hf_line_machine", elem_type = "entity",
     elem_filters = { { filter = "type", type = { "assembling-machine", "furnace", "mining-drill" } }, { filter = "hidden", invert = true, mode = "and" } },
     tooltip = "Machine: crafting machine, furnace or mining drill" })
-  form.add({ type = "choose-elem-button", name = "hf_line_recipe", elem_type = "recipe", tooltip = "Recipe (crafting machines and furnaces)" })
-  form.add({ type = "choose-elem-button", name = "hf_line_resource", elem_type = "entity",
-    elem_filters = { { filter = "type", type = "resource" } }, tooltip = "Resource (mining drills)" })
-  form.add({ type = "textfield", name = "hf_line_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false }).style.width = 60
-  form.add({ type = "choose-elem-button", name = "hf_line_fuel", elem_type = "item",
-    elem_filters = { { filter = "fuel" } }, tooltip = "Fuel for burner machines (empty: coal, else the first allowed fuel)" })
-  form.add({ type = "button", name = "hyper_factory_lib_line_add", caption = "Add", tags = { plan = plan_id } })
-  parent.add({ type = "label", caption = "Add power equipment (makes a new version)", style = "caption_label" })
-  local gen = parent.add({ type = "flow", direction = "horizontal", name = "hf_gen_form" })
-  gen.style.vertical_align = "center"
+  form.add({ type = "choose-elem-button", name = "hf_line_recipe", elem_type = "recipe", enabled = false,
+    tooltip = "What the machine makes. Pick the machine first: only its recipes are listed." })
+  form.add({ type = "choose-elem-button", name = "hf_line_resource", elem_type = "entity", enabled = false,
+    elem_filters = { { filter = "type", type = "resource" } }, tooltip = "Only for mining drills: the ore it mines" })
+  form.add({ type = "textfield", name = "hf_line_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false,
+    tooltip = "Number of machines in this line" }).style.width = 60
+  form.add({ type = "choose-elem-button", name = "hf_line_fuel", elem_type = "item", enabled = false,
+    elem_filters = { { filter = "fuel" } }, tooltip = "Only for machines that burn fuel (empty: coal, else the first allowed fuel)" })
+  form.add({ type = "button", name = "hyper_factory_lib_line_add", caption = "Add", style = "confirm_button_without_tooltip",
+    tags = { plan = plan_id } }).style.minimal_width = 0
+  local ph = parent.add({ type = "label", caption = "Add power equipment (makes a new version)", style = "caption_label" })
+  ph.style.top_margin = 8
+  local phelp = parent.add({ type = "label", caption = "Generators, solar panels, Py wind turbines and accumulators inside the building. "
+    .. "Boilers and burner generators need a fuel (an item or a fluid)." })
+  phelp.style.single_line = false
+  phelp.style.maximal_width = 500
+  phelp.style.font_color = MUTED
+  local gen = parent.add({ type = "table", column_count = 4, name = "hf_gen_form" })
+  gen.style.horizontal_spacing = 12
+  for _, h in ipairs({ "Equipment", "How many", "Fuel", "" }) do
+    gen.add({ type = "label", caption = h }).style.font = "default-small"
+  end
   gen.add({ type = "choose-elem-button", name = "hf_gen_entity", elem_type = "entity",
     elem_filters = { { filter = "type", type = P.TYPE_LIST } }, tooltip = "Solar panel, wind turbine, accumulator, boiler, turbine or burner generator" })
-  gen.add({ type = "textfield", name = "hf_gen_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false }).style.width = 60
+  gen.add({ type = "textfield", name = "hf_gen_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false,
+    tooltip = "How many of it" }).style.width = 60
   gen.add({ type = "choose-elem-button", name = "hf_gen_fuel", elem_type = "signal", tooltip = "Fuel (boilers, burner generators, gas turbines)" })
-  gen.add({ type = "button", name = "hyper_factory_lib_gen_add", caption = "Add", tags = { plan = plan_id } })
+  gen.add({ type = "button", name = "hyper_factory_lib_gen_add", caption = "Add", style = "confirm_button_without_tooltip",
+    tags = { plan = plan_id } }).style.minimal_width = 0
 end
 
 local function library_tab(frame, player, s)
@@ -440,6 +464,45 @@ function M.on_click(event)
   end
   if not ok then player.print("Cannot do that: " .. tostring(err)) end
   M.open(player)
+  return true
+end
+
+local function keys(t)
+  local out = {}
+  if t then for k, v in pairs(t) do out[#out + 1] = type(k) == "string" and k or v end end
+  return out
+end
+
+--- A machine picked in the line form: switch on only the fields it uses, and list only its recipes and fuels.
+--- Returns true when the element belonged to this window.
+function M.on_elem(event)
+  local el = event.element
+  if not (el and el.valid and el.name == "hf_line_machine") then return false end
+  local form = el.parent
+  local recipe, resource, fuel = form["hf_line_recipe"], form["hf_line_resource"], form["hf_line_fuel"]
+  local proto = el.elem_value and prototypes.entity[el.elem_value]
+  local drill = proto and proto.type == "mining-drill"
+  recipe.enabled = proto ~= nil and not drill
+  resource.enabled = drill or false
+  if not recipe.enabled then recipe.elem_value = nil end
+  if not resource.enabled then resource.elem_value = nil end
+  if recipe.enabled then
+    local filters = {}
+    for _, c in ipairs(keys(proto.crafting_categories)) do filters[#filters + 1] = { filter = "category", category = c, mode = "or" } end
+    if #filters > 0 then
+      filters[#filters + 1] = { filter = "hidden", invert = true, mode = "and" }
+      pcall(function() recipe.elem_filters = filters end)
+    end
+  end
+  local burner = proto and proto.burner_prototype
+  fuel.enabled = burner ~= nil
+  if not burner then
+    fuel.elem_value = nil
+  else
+    local filters = {}
+    for _, c in ipairs(keys(burner.fuel_categories)) do filters[#filters + 1] = { filter = "fuel-category", ["fuel-category"] = c, mode = "or" } end
+    if #filters > 0 then pcall(function() fuel.elem_filters = filters end) end
+  end
   return true
 end
 

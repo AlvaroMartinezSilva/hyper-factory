@@ -179,3 +179,5 @@ The owner asked for Super Factory's features working under Pyanodons, research i
 
 - Import from Factory Planner from the building window: a button next to the plan picker. When the import ends, the window comes back with the new plan ready to bind. Covered by `fpvanilla` (the real click handler, the window returns, both plans offered).
 
+- The library's 'Add a line' and 'Add power equipment' forms explain themselves: a title above each field, a one-line how-to, and recipe, ore and fuel switched on only when the chosen machine uses them (recipes and fuels filtered to that machine). Covered by `lines`.
+
