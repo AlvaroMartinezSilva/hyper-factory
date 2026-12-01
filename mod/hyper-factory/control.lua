@@ -2,6 +2,8 @@ local C = require("scripts.compiler")
 local F = require("scripts.factory")
 local G = require("scripts.gui")
 local I = require("scripts.importer")
+local P = require("scripts.power")
+local M = require("scripts.management")
 
 script.on_init(function()
   F.init_storage()
@@ -98,7 +100,7 @@ end
 
 local function summary(plan)
   local parts = {}
-  for _, s in ipairs(plan.steps) do parts[#parts + 1] = s.count .. "x [recipe=" .. s.recipe .. "]" end
+  for _, s in ipairs(plan.steps) do parts[#parts + 1] = s.count .. "x " .. C.step_tag(s) end
   return table.concat(parts, " ")
 end
 
@@ -128,7 +130,7 @@ local function compress(entities, force)
   if not plan then return nil, errors end
   local destroy = {}
   for _, e in pairs(entities) do
-    if e.valid and (e.type == "assembling-machine" or e.type == "furnace" or e.type == "beacon") and e.force == force then
+    if e.valid and (e.type == "assembling-machine" or e.type == "furnace" or e.type == "mining-drill" or e.type == "beacon" or P.TYPES[e.type]) and e.force == force then
       destroy[#destroy + 1] = e
     end
   end
@@ -139,8 +141,6 @@ end
 local function on_selected(event, preview)
   if event.item ~= "hyper-factory-compressor" then return end
   local player = game.get_player(event.player_index)
-  local tech = player.force.technologies["hyper-factory"]
-  if tech and not tech.researched then player.print("Research Hyper Factory first.") return end
   local plan, errors = C.compile_entities(event.entities, player.force)
   if not plan then
     player.print("Cannot compress this selection:")
@@ -186,7 +186,12 @@ import_done = function(job, tags, errors)
   end
   local skipped = tags.skipped
   tags.skipped = nil
+  local unsupported = tags.unsupported
+  tags.unsupported = nil
   give(player, tags)
+  if unsupported and #unsupported > 0 then
+    player.print("Not supported yet, left out of the plan: " .. table.concat(unsupported, ", "))
+  end
   if skipped and #skipped > 0 then
     local names = {}
     for _, r in ipairs(skipped) do names[#names + 1] = "[recipe=" .. r .. "]" end
@@ -199,8 +204,6 @@ import_done = function(job, tags, errors)
 end
 
 local function import_fp(player)
-  local tech = player.force.technologies["hyper-factory"]
-  if tech and not tech.researched then player.print("Research Hyper Factory first.") return nil end
   local id, err = I.start(player)
   if not id then player.print("Cannot import from Factory Planner: " .. err) end
   return id, err
@@ -222,27 +225,77 @@ script.on_event(defines.events.on_gui_opened, function(event)
   if event.gui_type ~= defines.gui_type.entity then return end
   local player = game.get_player(event.player_index)
   local id = F.owner_of(event.entity)
-  if id then G.open(player, id, event.entity) else G.close(player) end
+  if not id then G.close(player) return end
+  -- Opened on purpose from the window's footer: show the port's own inventory with a way back.
+  local want = storage.ui_inventory and storage.ui_inventory[event.player_index]
+  if want == id then
+    storage.ui_inventory[event.player_index] = nil
+    G.inventory_bar(player, id, event.entity)
+    return
+  end
+  G.open(player, id)
 end)
 script.on_event(defines.events.on_gui_closed, function(event)
-  G.close(game.get_player(event.player_index))
+  local player = game.get_player(event.player_index)
+  local el = event.element
+  if el and el.valid and el.name == "hyper_factory_panel" then
+    G.close(player)
+  elseif event.entity and F.owner_of(event.entity) then
+    local back = player.gui.relative["hyper_factory_back"]
+    if back and not storage.ui_inventory_switch then back.destroy() end
+  end
 end)
 script.on_event(defines.events.on_gui_click, G.on_click)
 
+-- Click the building itself (as with a chest): open its input port, which shows the panel.
+local function open_building(player_index)
+  local player = game.get_player(player_index)
+  local entity = player and player.selected
+  if not (entity and entity.valid and entity.name == "hyper-factory") then return end
+  local f = storage.factories[entity.unit_number]
+  if not (f and f.input and f.input.valid) then return end
+  if not player.can_reach_entity(entity) then return end
+  player.opened = f.input
+end
+script.on_event("hyper-factory-open", function(event) open_building(event.player_index) end)
+
+-- Shift + P on a hovered factory (or one of its ports) pauses or resumes it.
+local function toggle_pause(player_index)
+  local player = game.get_player(player_index)
+  local entity = player and player.selected
+  local id = entity and F.owner_of(entity)
+  local f = id and storage.factories[id]
+  if not f or not f.plan then return end
+  F.set_paused(id, not f.paused)
+  player.create_local_flying_text({ text = f.paused and "Hyper Factory paused" or "Hyper Factory resumed", position = entity.position })
+  G.refresh(player)
+end
+script.on_event("hyper-factory-pause", function(event) toggle_pause(event.player_index) end)
+
+-- Ctrl + Shift + F: the management center.
+local function open_management(player_index)
+  local player = game.get_player(player_index)
+  if player then M.open(player) end
+end
+script.on_event("hyper-factory-management", function(event) open_management(event.player_index) end)
+
 ---------------------------------------------------------------------------------------------------
 -- Remote interface (tests and other mods)
+
+local ALL_TYPES = { "assembling-machine", "furnace", "mining-drill", "beacon" }
+for _, ty in ipairs(P.TYPE_LIST) do ALL_TYPES[#ALL_TYPES + 1] = ty end
 
 remote.add_interface("hyper-factory", {
   -- Compile without changing anything. Returns plan or nil, errors.
   compile_area = function(surface_index, area, force_name)
     local surface, force = game.surfaces[surface_index], game.forces[force_name]
-    local ents = surface.find_entities_filtered({ area = area, force = force, type = { "assembling-machine", "furnace", "beacon" } })
+    local ents = surface.find_entities_filtered({ area = area, force = force, type = ALL_TYPES })
     return C.compile_entities(ents, force)
   end,
   -- Compress an area for real (no frame cost). Returns item tags or nil, errors.
   compress_area = function(surface_index, area, force_name)
     local surface, force = game.surfaces[surface_index], game.forces[force_name]
-    local ents = surface.find_entities_filtered({ area = area, force = force, type = { "assembling-machine", "furnace", "beacon" } })
+    local ents = surface.find_entities_filtered({ area = area, force = force, type = ALL_TYPES })
     return compress(ents, force)
   end,
   -- Place a factory from tags. Returns its unit number.
@@ -255,12 +308,26 @@ remote.add_interface("hyper-factory", {
     local f = storage.factories[id]
     if not f then return nil end
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
-             progress = f.state and f.state.progress, last = f.last, escrow = f.escrow,
+             progress = f.state and f.state.progress, last = f.last, reserve = f.state and f.state.reserve, plan = f.plan, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
              fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,
+  -- Add power equipment to a factory: spec = { name, quality?, count, fuel?, fuel_fluid? }. Returns true or false, reason.
+  add_power = function(id, spec, player_index) return F.add_power(id, spec, player_index and game.get_player(player_index) or nil) end,
+  remove_power = function(id, index) return F.remove_power(id, index) end,
+  -- Test hook: scenarios cannot raise on_gui_click (a script may only raise a few built-in events), so they pass the
+  -- button here and the real click handler runs exactly as it would for a player.
+  -- Test hook: custom inputs cannot be raised by scripts either; runs what a click on the hovered building does.
+  open_building = open_building,
+  toggle_pause = toggle_pause,
+  open_management = open_management,
+  -- Add hand-made lines to a factory (or an empty frame): specs = { { machine, recipe | resource, count, fuel? } }.
+  add_lines = function(id, specs, player_index) return F.add_lines(id, specs, player_index and game.get_player(player_index) or nil) end,
+  remove_line = function(id, index) return F.remove_line(id, index) end,
+  set_paused = function(id, paused) return F.set_paused(id, paused) end,
+  gui_click = function(element, player_index, shift) G.on_click({ element = element, player_index = player_index, shift = shift }) end,
   -- Output multiplier: run n copies of the plan's machines (taken from the input port). Returns true or false, reason.
   set_multiplier = function(id, n) return F.set_target(id, n) end,
   blueprint_tags = function(id) return F.blueprint_tags(id) end,

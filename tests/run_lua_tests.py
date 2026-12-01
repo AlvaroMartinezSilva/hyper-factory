@@ -12,6 +12,7 @@ root = Path(__file__).resolve().parents[1]
 lua = lua54.LuaRuntime(unpack_returned_tuples=True)
 engine = lua.execute((root / "mod/hyper-factory/scripts/engine.lua").read_text(encoding="utf-8"))
 lua.globals().ENGINE = engine
+lua.globals().SOLAR = lua.execute((root / "mod/hyper-factory/scripts/solar.lua").read_text(encoding="utf-8"))
 failed = 0
 for spec in sorted((root / "tests").glob("*_spec.lua")):
     print("==", spec.name)

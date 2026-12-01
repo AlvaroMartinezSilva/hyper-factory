@@ -25,12 +25,19 @@ local EPS = 1e-9
 --   drain  = J per tick consumed regardless of work (machine drain, beacons),
 --   internal = { [key] = true }        -- items produced and consumed inside the factory
 --   cap    = { [key] = max units held } -- internal buffer and pending-output limits
+--   power  = optional, factories with generators (docs/ENERGY_ENGINE.md):
+--            { levels = { {step indices} ... }  -- generator steps (boilers, turbines ...), run before consumers
+--              chain = J per tick of the generator steps at full power,
+--              reserve_cap = J the internal reserve holds (accumulators plus a small slack),
+--              charge_per_tick, discharge_per_tick = accumulator flow limits, slack = J of rounding slack }
+--   A generator step has `joules` per craft; a craft is one tick of the entity at full power, so
+--   rate = number of entities. Generators run only for the energy the consumers need (see E.update).
 -- }
 --- Mutable state (persisted in `storage`):
 -- { progress = { [i] = 0..1 }, frac = { [i] = { [key] = 0..1 } }, pool = { [key] = n }, pending = { [key] = n } }
 
 function E.new_state(compiled)
-  local s = { progress = {}, frac = {}, pool = {}, pending = {} }
+  local s = { progress = {}, frac = {}, pool = {}, pending = {}, reserve = 0 }
   for i = 1, #compiled.steps do
     s.progress[i] = 0
     s.frac[i] = {}
@@ -56,7 +63,9 @@ local function room(compiled, state, key)
 end
 
 -- One level of steps. `avail` holds what can still be consumed (internal pool + external snapshot).
-local function run_level(compiled, state, level, dt, f, avail, budget, result)
+-- round_up: generator levels round their craft count up, so whole crafts never leave the need uncovered;
+-- the surplus (under one craft per step) lands in the reserve slack and is used next update.
+local function run_level(compiled, state, level, dt, f, avail, budget, result, round_up)
   local steps = compiled.steps
   local want, crafts = {}, {}
 
@@ -64,6 +73,7 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result)
   for _, i in ipairs(level) do
     local st = steps[i]
     local w = floor(state.progress[i] + st.rate * dt * f + EPS)
+    if round_up and f < 1 then w = math.ceil(state.progress[i] + st.rate * dt * f - EPS) end
     -- Back-pressure: never start crafts whose results cannot be stored.
     for _, p in ipairs(st.products) do
       if p.max > 0 then w = min(w, floor(room(compiled, state, p.key) / p.max)) end
@@ -132,6 +142,7 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result)
     result.energy = result.energy + energy
     if n > 0 then
       result.crafts[i] = (result.crafts[i] or 0) + n
+      if st.joules then result.generated = result.generated + n * st.joules end
       for _, ing in ipairs(st.ingredients) do
         local need = n * ing.amount
         add(avail, ing.key, -need)
@@ -163,34 +174,122 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result)
   end
 end
 
+-- Copy of the mutable state, for a dry run that must not change the real one.
+local function clone_state(s)
+  local c = { progress = {}, frac = {}, pool = {}, pending = {} }
+  for i, v in pairs(s.progress) do c.progress[i] = v end
+  for i, t in pairs(s.frac) do
+    local n = {}
+    for k, v in pairs(t) do n[k] = v end
+    c.frac[i] = n
+  end
+  for k, v in pairs(s.pool) do c.pool[k] = v end
+  for k, v in pairs(s.pending) do c.pending[k] = v end
+  return c
+end
+
+-- Energy the consumers would really use this update at full power: a dry run of their levels on a copy of
+-- the state with unlimited energy. Ingredients, back-pressure and unfinished crafts all limit it, so
+-- generators never burn fuel for work that cannot happen.
+local function dry_work(compiled, state, dt, avail)
+  local copy_avail = {}
+  for k, v in pairs(avail) do copy_avail[k] = v end
+  local ds = clone_state(state)
+  local dres = { consumed_external = {}, consumed = {}, produced = {}, crafts = {}, energy = 0, generated = 0 }
+  local budget = { left = 1e300 }
+  for _, level in ipairs(compiled.levels) do
+    run_level(compiled, ds, level, dt, 1, copy_avail, budget, dres)
+  end
+  return dres.energy
+end
+
 --- Advance a factory by `dt` ticks.
--- snapshot = { inputs = { [key] = count available in the input port }, energy = J available }
--- Returns { consumed_external = {key=n}, consumed = {key=n}, produced = {key=n}, energy = J,
+-- snapshot = { inputs = { [key] = count available in the input port }, energy = J in the grid buffer,
+--              free = J that free sources (solar, wind) delivered during these ticks }
+-- Returns { consumed_external = {key=n}, consumed = {key=n}, produced = {key=n}, energy = J used in total,
+--           energy_grid = J of it taken from the grid buffer, generated = J made by generator steps,
+--           free_used, reserve_used = J used from free sources and from the reserve,
+--           energy_lost = J of free or generated energy that found no use or room,
 --           crafts = {[i]=n}, satisfaction = 0..1 }
--- The caller must remove `consumed_external` from the input port and pay `energy`.
+-- The caller must remove `consumed_external` from the input port and pay `energy_grid`.
+-- Energy order (docs/ENERGY_ENGINE.md): free sources, then the reserve (accumulators), then generator steps
+-- (they burn only what is still needed), then the grid. Unused energy refills the reserve; what does not fit
+-- is lost, never exported. Energy in = energy used + change of reserve + lost, exactly.
 function E.update(compiled, state, dt, snapshot)
-  local result = { consumed_external = {}, consumed = {}, produced = {}, crafts = {}, energy = 0, satisfaction = 1 }
-  local energy = snapshot.energy or 0
+  local result = { consumed_external = {}, consumed = {}, produced = {}, crafts = {}, energy = 0, energy_grid = 0,
+                   generated = 0, free_used = 0, reserve_used = 0, energy_lost = 0, satisfaction = 1 }
+  local grid = snapshot.energy or 0
+  local drain = (compiled.drain or 0) * dt
+
+  -- Energy the consumers would use at full speed.
+  local work = 0
+  for _, st in ipairs(compiled.steps) do work = work + st.rate * dt * st.energy_per_craft end
+
+  local avail = {}
+  for k, v in pairs(state.pool) do avail[k] = v end
+  for k, v in pairs(snapshot.inputs or {}) do add(avail, k, v) end
+
+  local pw = compiled.power
+  local internal = 0
+  if pw then
+    work = dry_work(compiled, state, dt, avail)   -- only what can really run decides how much to generate
+    local need = drain + work
+    local free = snapshot.free or 0
+    local from_free = min(need, free)
+    local surplus = free - from_free
+    local reserve = state.reserve or 0
+    local slack = pw.slack or 0
+    -- Surplus of free sources charges the reserve, up to its capacity and flow limit.
+    local charge = min(surplus, max(0, pw.reserve_cap - reserve), (pw.charge_per_tick or 0) * dt + slack)
+    reserve = reserve + charge
+    result.energy_lost = result.energy_lost + (surplus - charge)
+    need = need - from_free
+    local from_reserve = min(need, reserve, (pw.discharge_per_tick or 0) * dt + slack)
+    reserve = reserve - from_reserve
+    need = need - from_reserve
+    state.reserve = reserve
+    result.free_used, result.reserve_used = from_free, from_reserve
+    local made = 0
+    if need > EPS and (pw.chain or 0) > 0 then
+      -- Generators run at the share of their full power that the remaining need asks for.
+      local gf = min(1, need / (pw.chain * dt))
+      local gbudget = { left = 0 }
+      for _, level in ipairs(pw.levels or {}) do
+        run_level(compiled, state, level, dt, gf, avail, gbudget, result, true)
+      end
+      made = result.generated
+    end
+    internal = from_free + from_reserve + made
+  end
 
   -- Drain is paid first, like a native idle machine.
-  local drain = (compiled.drain or 0) * dt
-  local paid_drain = min(drain, energy)
+  local total = grid + internal
+  local paid_drain = min(drain, total)
   result.energy = paid_drain
-  local budget = { left = energy - paid_drain }
+  local budget = { left = total - paid_drain }
 
   -- Satisfaction: compare the energy of the work that could be done with what is available.
-  local work = 0
-  for i, st in ipairs(compiled.steps) do work = work + st.rate * dt * st.energy_per_craft end
   local f = 1
   if drain > 0 and paid_drain < drain then f = 0
   elseif work > 0 and budget.left < work then f = budget.left / work end
   result.satisfaction = f
 
-  local avail = {}
-  for k, v in pairs(state.pool) do avail[k] = v end
-  for k, v in pairs(snapshot.inputs or {}) do add(avail, k, v) end
   for _, level in ipairs(compiled.levels) do
     run_level(compiled, state, level, dt, f, avail, budget, result)
+  end
+
+  if pw then
+    local used = min(result.energy, internal)
+    result.energy_grid = result.energy - used
+    local leftover = internal - used
+    if leftover > 0 then
+      local reserve = state.reserve or 0
+      local back = min(leftover, max(0, pw.reserve_cap - reserve))
+      state.reserve = reserve + back
+      result.energy_lost = result.energy_lost + (leftover - back)
+    end
+  else
+    result.energy_grid = result.energy
   end
   return result
 end

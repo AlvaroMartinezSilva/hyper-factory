@@ -3,10 +3,16 @@
 
 local engine = require("scripts.engine")
 local C = require("scripts.compiler")
+local solar = require("scripts.solar")
+local P = require("scripts.power")   -- every require must run while control.lua loads, never later
 
 local F = {}
 
+-- Item ports come in two prototypes each, only for the arrow they are drawn with: INPUT/OUTPUT point east (west-edge
+-- inputs, east-edge outputs), the "_S" ones point south (north-edge inputs, south-edge outputs).
 local INPUT, OUTPUT = "hyper-factory-input-port", "hyper-factory-output-port"
+local INPUT_S, OUTPUT_S = "hyper-factory-input-port-south", "hyper-factory-output-port-south"
+local function is_input(name) return name == INPUT or name == INPUT_S end
 local FLUID_IN, FLUID_OUT = "hyper-factory-fluid-input", "hyper-factory-fluid-output"
 local D = defines.direction
 -- Edge tiles of the 5x5 factory: inputs on the west and north edges, outputs on the east and south edges.
@@ -37,9 +43,9 @@ local function layout(compiled)
   end
   local function item(name, x, y) if not taken[x .. "," .. y] then ports[#ports + 1] = { name, x, y } end end
   for y = -2, 2 do item(INPUT, -2, y) end
-  for x = -1, 1 do item(INPUT, x, -2) end
+  for x = -1, 1 do item(INPUT_S, x, -2) end
   for y = -2, 2 do item(OUTPUT, 2, y) end
-  for x = -1, 1 do item(OUTPUT, x, 2) end
+  for x = -1, 1 do item(OUTPUT_S, x, 2) end
   return ports
 end
 
@@ -128,7 +134,7 @@ local function compile(f)
   if not f.state or #f.state.progress ~= #compiled.steps then
     local old = f.state
     f.state = engine.new_state(compiled)
-    if old then f.state.pool, f.state.pending = old.pool or {}, old.pending or {} end
+    if old then f.state.pool, f.state.pending, f.state.reserve = old.pool or {}, old.pending or {}, old.reserve or 0 end
   end
   f.status = f.status or "starting"
   if f.entity and f.entity.valid then
@@ -157,6 +163,74 @@ local function inventories(f)
     f.output and f.output.valid and f.output.get_inventory(defines.inventory.chest)
 end
 
+-- Create one port of the layout and record it on the factory. Returns the port or nil.
+local function make_port(f, p)
+  local entity = f.entity
+  local port = entity.surface.create_entity({ name = p[1], position = { entity.position.x + p[2], entity.position.y + p[3] },
+    direction = p[4], force = entity.force, create_build_effect_smoke = false })
+  if not port then return nil end
+  port.destructible = false
+  f.ports[#f.ports + 1] = port
+  storage.port_owner[port.unit_number] = entity.unit_number
+  if p[5] then
+    local fname = C.split(p[5])
+    pcall(port.set_fluid_filter, 1, fname)
+    rendering.draw_sprite({ sprite = "fluid/" .. fname, target = port, surface = entity.surface, x_scale = 0.4, y_scale = 0.4 })
+    if p[1] == FLUID_IN then f.fluid_in[p[5]] = port else f.fluid_out[p[5]] = port end
+  elseif p[1] == HEAT_IN then
+    f.heat = port
+  else
+    port.link_id = is_input(p[1]) and f.in_link or f.out_link
+    if is_input(p[1]) and not f.input then f.input = port end
+    if not is_input(p[1]) and not f.output then f.output = port end
+  end
+  return port
+end
+
+-- Change the ports of a running factory to the layout its (changed) plan needs. New ports are made first and
+-- the unwanted ones removed afterwards, so the linked item inventory never loses its last port.
+local function relayout(f)
+  if not f.compiled then return end
+  f.in_link = f.in_link or (f.input and f.input.valid and f.input.link_id)
+  f.out_link = f.out_link or (f.output and f.output.valid and f.output.link_id)
+  local pos = f.entity.position
+  local function sig(name, x, y, key) return name .. "|" .. x .. "|" .. y .. "|" .. (key or "") end
+  local have = {}
+  for _, port in ipairs(f.ports) do
+    if port.valid then
+      local key
+      for k, pr in pairs(f.fluid_in) do if pr == port then key = k end end
+      for k, pr in pairs(f.fluid_out) do if pr == port then key = k end end
+      have[sig(port.name, port.position.x - pos.x, port.position.y - pos.y, key)] = port
+    end
+  end
+  local want, wanted = layout(f.compiled), {}
+  for _, p in ipairs(want) do wanted[sig(p[1], p[2], p[3], p[5])] = p end
+  -- Mapping tables are rebuilt from the ports that stay.
+  local keep = {}
+  for s, port in pairs(have) do if wanted[s] then keep[s] = port end end
+  local fin, fout, heat, input, output = {}, {}, nil, nil, nil
+  local ports = {}
+  for s, port in pairs(keep) do
+    local p = wanted[s]
+    ports[#ports + 1] = port
+    if p[5] then
+      if p[1] == FLUID_IN then fin[p[5]] = port else fout[p[5]] = port end
+    elseif p[1] == HEAT_IN then heat = port
+    elseif is_input(p[1]) then input = input or port
+    else output = output or port end
+  end
+  local old_ports = f.ports
+  f.ports, f.fluid_in, f.fluid_out, f.heat, f.input, f.output = ports, fin, fout, heat, input, output
+  for _, p in ipairs(want) do
+    if not keep[sig(p[1], p[2], p[3], p[5])] then make_port(f, p) end
+  end
+  for s, port in pairs(have) do
+    if not keep[s] then storage.port_owner[port.unit_number] = nil; port.destroy() end
+  end
+  f.fluid_layout = fluid_layout_key(f.compiled)
+end
+
 --- Register a newly built factory entity. `data` is the item tag table or nil (unconfigured frame).
 function F.on_built(entity, data)
   F.init_storage()
@@ -175,27 +249,8 @@ function F.on_built(entity, data)
   compile(f)
   -- The plan decides the port layout: one fluid port per fluid, item ports on the remaining edge tiles.
   if f.compiled then f.fluid_layout = fluid_layout_key(f.compiled) end
-  for _, p in ipairs(layout(f.compiled)) do
-    local port = surface.create_entity({ name = p[1], position = { pos.x + p[2], pos.y + p[3] }, direction = p[4],
-      force = force, create_build_effect_smoke = false })
-    if port then
-      port.destructible = false
-      f.ports[#f.ports + 1] = port
-      storage.port_owner[port.unit_number] = entity.unit_number
-      if p[5] then
-        local fname = C.split(p[5])
-        pcall(port.set_fluid_filter, 1, fname)
-        rendering.draw_sprite({ sprite = "fluid/" .. fname, target = port, surface = surface, x_scale = 0.4, y_scale = 0.4 })
-        if p[1] == FLUID_IN then f.fluid_in[p[5]] = port else f.fluid_out[p[5]] = port end
-      elseif p[1] == HEAT_IN then
-        f.heat = port
-      else
-        port.link_id = (p[1] == INPUT) and in_link or out_link
-        if p[1] == INPUT and not f.input then f.input = port end
-        if p[1] == OUTPUT and not f.output then f.output = port end
-      end
-    end
-  end
+  f.in_link, f.out_link = in_link, out_link
+  for _, p in ipairs(layout(f.compiled)) do make_port(f, p) end
   -- Items that were inside the original machines go to the input port; overflow waits as pending output.
   if data and data.contents then
     local inv = inventories(f)
@@ -212,6 +267,7 @@ function F.on_built(entity, data)
   -- Built from a blueprint (or mined before all machines arrived): it runs at the multiplier its machines
   -- in escrow pay for, which may be 0 until they are delivered to the input port.
   if data and data.plan then f.multiplier = data.multiplier or ((data.needs and #data.needs > 0) and 0 or 1) end
+  if data and data.paused then f.paused = true end
   if f.plan then
     local inv_in, inv_out = inventories(f)
     F.sync_equipment(f, inv_in, inv_out)
@@ -318,6 +374,26 @@ function F.set_target(id, n)
   return true
 end
 
+--- Joules the factory's free sources (solar panels, wind turbines) delivered during the last `dt` ticks on its
+-- surface: nominal output times the surface property (percent / 100) times the mean light of the interval.
+-- A property that cannot be read counts as 0, never as full output.
+local function free_energy(surface, power, dt)
+  local light = 1
+  if not surface.always_day then
+    local t0 = surface.daytime
+    if surface.freeze_daytime then light = solar.light(t0, surface.daytime_parameters)
+    else light = solar.average(t0 - dt / surface.ticks_per_day, dt / surface.ticks_per_day, surface.daytime_parameters) end
+  end
+  local total = 0
+  for _, fr in ipairs(power.free) do
+    local ok, value = pcall(surface.get_property, fr.property)
+    if ok and type(value) == "number" and value > 0 then
+      total = total + fr.per_tick * dt * solar.factor(value / (fr.default or 100), light, fr.at_day, fr.at_night)
+    end
+  end
+  return total
+end
+
 --- Simulate one interval for one factory.
 function F.update(id, dt)
   local f = storage.factories[id]
@@ -332,6 +408,7 @@ function F.update(id, dt)
   f.fluid_out = f.fluid_out or {}
   F.sync_equipment(f, inv_in, inv_out)
   if (f.multiplier or 1) < 1 then return end
+  if f.paused then f.status = "paused" return end
 
   -- Fuel is consumed in fractions of an item: whole items leave the port and the unburnt rest is a credit.
   f.credit = f.credit or {}
@@ -384,7 +461,9 @@ function F.update(id, dt)
     if usable > 0 then inputs[C.HEAT] = usable
     else warning = string.format("heat port at %.0f degrees, needs above %.0f", f.heat.temperature or 0, hmin) end
   end
-  local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy })
+  local pw = f.compiled.power
+  local free = (pw and #pw.free > 0) and free_energy(e.surface, pw, dt) or 0
+  local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy, free = free })
 
   for k, n in pairs(r.consumed_external) do
     local name, quality = C.split(k)
@@ -419,7 +498,7 @@ function F.update(id, dt)
       f.status = "error: input mismatch"
     end
   end
-  e.energy = math.max(0, e.energy - r.energy)
+  e.energy = math.max(0, e.energy - r.energy_grid)
 
   engine.flush(f.state, function(k, n)
     local name, quality = C.split(k)
@@ -435,6 +514,11 @@ function F.update(id, dt)
   local fstats = e.force.get_fluid_production_statistics(e.surface)
   for k, n in pairs(r.produced) do flow(stats, fstats, k, n); f.totals.produced[k] = (f.totals.produced[k] or 0) + n end
   for k, n in pairs(r.consumed) do flow(stats, fstats, k, -n); f.totals.consumed[k] = (f.totals.consumed[k] or 0) + n end
+  -- Running energy ledger in joules: used = from the grid + free sources + generators + reserve, minus what was lost.
+  local en = f.totals.energy
+  if not en then en = { used = 0, grid = 0, free = 0, generated = 0, lost = 0 }; f.totals.energy = en end
+  en.used = en.used + r.energy; en.grid = en.grid + r.energy_grid; en.free = en.free + free
+  en.generated = en.generated + r.generated; en.lost = en.lost + r.energy_lost
 
   local emitted = {}
   if r.energy > 0 then
@@ -458,7 +542,8 @@ function F.update(id, dt)
   elseif next(f.state.pending) then f.status = "output full"
   else f.status = "waiting for input" end
   if warning and not next(r.crafts) then f.status = "wrong temperature: " .. warning end
-  f.last = { energy = r.energy, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts }
+  f.last = { energy = r.energy, energy_grid = r.energy_grid, generated = r.generated, free = free, free_used = r.free_used,
+             reserve_used = r.reserve_used, energy_lost = r.energy_lost, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts }
 end
 
 function F.on_tick(tick)
@@ -551,7 +636,7 @@ function F.on_mined(entity, buffer)
       if stack.valid_for_read and stack.name == "hyper-factory" then
         if f.plan then
           stack.tags = { plan = f.plan, state = f.state, escrow = f.escrow or {}, totals = f.totals,
-                         target = f.target, multiplier = f.multiplier }
+                         target = f.target, multiplier = f.multiplier, paused = f.paused }
           pcall(function() stack.custom_description = F.describe(f) end)
         end
         break
@@ -593,9 +678,164 @@ end
 function F.describe(f)
   if not f.plan then return "Empty frame" end
   local parts = {}
-  for _, s in ipairs(f.plan.steps) do parts[#parts + 1] = s.count .. "x " .. s.recipe end
+  for _, s in ipairs(f.plan.steps) do parts[#parts + 1] = s.count .. "x " .. (s.mining and ("mining " .. s.mining) or s.recipe) end
+  for _, g in ipairs(f.plan.power or {}) do parts[#parts + 1] = g.count .. "x " .. g.name end
   local n = f.target or 1
   return "Packed factory" .. (n > 1 and (" x" .. n) or "") .. ": " .. table.concat(parts, ", ")
+end
+
+--- Add power equipment (solar, wind, accumulators, boilers, turbines ...) to a factory's plan, per copy of the plan.
+-- Equipment the player already carries is moved into the factory's input port (`player` is optional); anything
+-- missing is reported in the factory's status until it is delivered. Returns true, or false and a reason.
+function F.add_power(id, spec, player)
+  local f = storage.factories[id]
+  if not (f and f.plan) then return false, "no plan" end
+  local ok, err = C.add_power(f.plan, spec)
+  if not ok then return false, err end
+  f.fluid_layout = nil   -- the plan changed on purpose, so the ports follow it (relayout below)
+  compile(f)
+  if not f.compiled then return false, f.status end
+  relayout(f)
+  local inv_in, inv_out = inventories(f)
+  if player and player.valid and inv_in then
+    local main = player.get_main_inventory()
+    local item, per = P.place_item(spec.name)
+    if main and item then
+      local want = math.floor(tonumber(spec.count) or 0) * (per or 1) * (f.target or 1)
+      local q = spec.quality or "normal"
+      local have = main.get_item_count({ name = item, quality = q })
+      local take = math.min(want, have)
+      if take > 0 then
+        local removed = main.remove({ name = item, quality = q, count = take })
+        if removed > 0 then inv_in.insert({ name = item, quality = q, count = removed }) end
+      end
+    end
+  end
+  F.sync_equipment(f, inv_in, inv_out)
+  return true
+end
+
+-- Give an item that no copy of the plan uses any more back through the output port (or the ground).
+local function hand_back(f, item, q, inv_out)
+  if not item or per_copy(f)[C.key(item, q)] then return end
+  local k = C.key(item, q)
+  local back, remaining = 0, {}
+  for _, c in ipairs(f.escrow or {}) do
+    if C.key(c.name, c.quality) == k then back = back + c.count else remaining[#remaining + 1] = c end
+  end
+  f.escrow = remaining
+  if back > 0 and f.entity and f.entity.valid then
+    local left = back - (inv_out and inv_out.insert({ name = item, quality = q, count = back }) or 0)
+    if left > 0 then
+      f.entity.surface.spill_item_stack({ position = f.entity.position, stack = { name = item, quality = q, count = left },
+        enable_looted = true, force = f.entity.force, allow_belts = false })
+    end
+  end
+end
+
+--- Remove one entry of a factory's power equipment (index in plan.power). Its equipment goes to the output port.
+function F.remove_power(id, index)
+  local f = storage.factories[id]
+  if not (f and f.plan) then return false, "no plan" end
+  local entry = f.plan.power and f.plan.power[index]
+  local ok, err = C.remove_power(f.plan, index)
+  if not ok then return false, err end
+  f.fluid_layout = nil
+  compile(f)
+  if not f.compiled then return false, f.status end
+  relayout(f)
+  local inv_in, inv_out = inventories(f)
+  -- sync_equipment only returns surplus of items the plan still uses, so the removed equipment is handed back here
+  -- when nothing else in the plan needs that item.
+  if entry then hand_back(f, P.place_item(entry.name), entry.quality or "normal", inv_out) end
+  F.sync_equipment(f, inv_in, inv_out)
+  return true
+end
+
+-- Move what a player carries of the given items (item name, quality, count) into the factory's input port.
+local function take_from_player(f, player, wanted)
+  local inv_in = inventories(f)
+  local main = player and player.valid and player.get_main_inventory()
+  if not (main and inv_in) then return end
+  for _, w in ipairs(wanted) do
+    local take = math.min(w.count, main.get_item_count({ name = w.name, quality = w.quality }))
+    if take > 0 then
+      local removed = main.remove({ name = w.name, quality = w.quality, count = take })
+      if removed > 0 then inv_in.insert({ name = w.name, quality = w.quality, count = removed }) end
+    end
+  end
+end
+
+--- Add lines made by hand (machine + recipe or resource + count) to a factory, per copy of its plan. An empty frame
+-- becomes a configured factory. Machines the player carries move into the input port; missing ones show in the status.
+-- spec = { machine, quality?, recipe | resource, count, fuel? }. Returns true, or false and a reason.
+function F.add_lines(id, specs, player)
+  local f = storage.factories[id]
+  if not (f and f.entity and f.entity.valid) then return false, "no factory" end
+  local fresh = not f.plan
+  local plan = f.plan or C.new_plan()
+  local before = {}
+  for _, c in ipairs(plan.escrow) do before[C.key(c.name, c.quality)] = c.count end
+  local ok, err = C.add_lines(plan, specs, f.entity.force)
+  if not ok then return false, err end
+  if fresh then
+    f.plan, f.escrow, f.target, f.multiplier, f.status = plan, {}, 1, 0, "starting"
+  end
+  f.fluid_layout = nil
+  compile(f)
+  if not f.compiled then return false, f.status end
+  relayout(f)
+  -- What this addition costs, per copy of the plan times the multiplier.
+  local wanted = {}
+  for _, c in ipairs(plan.escrow) do
+    local more = c.count - (before[C.key(c.name, c.quality)] or 0)
+    if more > 0 then wanted[#wanted + 1] = { name = c.name, quality = c.quality, count = more * (f.target or 1) } end
+  end
+  take_from_player(f, player, wanted)
+  local inv_in, inv_out = inventories(f)
+  F.sync_equipment(f, inv_in, inv_out)
+  return true
+end
+
+--- Remove a line added by hand (index in plan.steps). Its machines go to the output port.
+function F.remove_line(id, index)
+  local f = storage.factories[id]
+  if not (f and f.plan) then return false, "no plan" end
+  local step = f.plan.steps[index]
+  local ok, err = C.remove_line(f.plan, index, f.entity.valid and f.entity.force or nil)
+  if not ok then return false, err end
+  f.fluid_layout = nil
+  compile(f)
+  if not f.compiled then return false, f.status end
+  relayout(f)
+  local inv_in, inv_out = inventories(f)
+  local proto = step and step.spec and prototypes.entity[step.spec.machine]
+  if proto then hand_back(f, (P.place_item(proto.name)), step.spec.quality, inv_out) end
+  F.sync_equipment(f, inv_in, inv_out)
+  return true
+end
+
+--- Pause or resume a factory. A paused factory keeps its buffers, machines and ports but does not simulate.
+function F.set_paused(id, paused)
+  local f = storage.factories[id]
+  if not f then return false end
+  f.paused = paused and true or nil
+  if paused then f.status = "paused" end
+  return true
+end
+
+--- Short list of every factory of a force, for the management center.
+function F.list(force)
+  local list = {}
+  for id, f in pairs(storage.factories or {}) do
+    local e = f.entity
+    if e and e.valid and e.force == force then
+      list[#list + 1] = { id = id, entity = e, paused = f.paused, status = f.status, plan = f.plan, target = f.target or 1,
+                          multiplier = f.multiplier, compiled = f.compiled }
+    end
+  end
+  table.sort(list, function(a, b) return a.id < b.id end)
+  return list
 end
 
 function F.owner_of(entity)

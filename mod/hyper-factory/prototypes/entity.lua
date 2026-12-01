@@ -2,26 +2,30 @@
 -- Items enter and leave through script-placed linked containers on its edges (bounded helper entities, ADR-004).
 
 local SIZE = 5
-local SCALE = SIZE / 3
-local TINT = { r = 0.55, g = 0.8, b = 1, a = 1 }
 
-local function scaled_animation()
-  local am3 = data.raw["assembling-machine"]["assembling-machine-3"]
-  local anim = table.deepcopy(am3.graphics_set and am3.graphics_set.animation or am3.animation)
-  local function fix(layer)
-    layer.scale = (layer.scale or 1) * SCALE
-    if not layer.draw_as_shadow then layer.tint = TINT end
-    if layer.shift then layer.shift = { layer.shift[1] * SCALE, layer.shift[2] * SCALE } end
-  end
-  if anim.layers then for _, l in pairs(anim.layers) do fix(l) end else fix(anim) end
-  return anim
+-- Art of the small Super Factory building (MIT, see LICENSE-super-factory.txt). Its 8x8 footprint is drawn at
+-- scale 0.5 with a shift of (1, -0.5); this factory is SIZE x SIZE, so both shrink by SIZE / 8.
+local ART_SCALE = 0.5 * SIZE / 8
+local ART_SHIFT = { 1 * SIZE / 8, -0.5 * SIZE / 8 }
+local function picture()
+  return {
+    layers = {
+      { filename = "__hyper-factory__/graphics/factory-shadow.png", width = 768, height = 832,
+        scale = ART_SCALE, shift = ART_SHIFT, draw_as_shadow = true },
+      -- Lower layer: the ports sit on the edge tiles and the building's art would otherwise cover those in the
+      -- north and west rows.
+      { filename = "__hyper-factory__/graphics/factory.png", width = 768, height = 832,
+        scale = ART_SCALE, shift = ART_SHIFT, render_layer = "lower-object-above-shadow" },
+    },
+  }
 end
 
 local half = SIZE / 2
 local factory = {
   type = "electric-energy-interface",
   name = "hyper-factory",
-  icons = { { icon = "__base__/graphics/icons/assembling-machine-3.png", icon_size = 64, tint = TINT } },
+  icon = "__hyper-factory__/graphics/icons/factory.png",
+  icon_size = 64,
   flags = { "placeable-player", "player-creation" },
   minable = { mining_time = 2, result = "hyper-factory" },
   max_health = 1500,
@@ -39,12 +43,16 @@ local factory = {
   energy_production = "0W",
   energy_usage = "0W",
   gui_mode = "none",
-  animation = scaled_animation(),
+  picture = picture(),
+  render_layer = "lower-object-above-shadow",
   open_sound = data.raw["assembling-machine"]["assembling-machine-3"].open_sound,
   close_sound = data.raw["assembling-machine"]["assembling-machine-3"].close_sound,
 }
 
-local function port(name, tint)
+-- Item port: drawn as a flat plate with an arrow (graphics/ports, made by tools/make_port_sprites.py) instead of a
+-- chest. `art` is "<input|output>-<east|south>": inputs are on the west and north edges and outputs on the east and
+-- south edges, so each arrow points into (inputs) or out of (outputs) the building.
+local function port(name, tint, art)
   local base = data.raw["linked-container"] and data.raw["linked-container"]["linked-chest"]
   local p
   if base then
@@ -53,6 +61,8 @@ local function port(name, tint)
     local chest = data.raw.container["steel-chest"]
     p = { type = "linked-container", picture = table.deepcopy(chest.picture), icons = chest.icons, icon = chest.icon, icon_size = chest.icon_size }
   end
+  -- Invisible: the building keeps the original block look; the ports still work (inserters, panel click).
+  p.picture = { layers = { { filename = "__core__/graphics/empty.png", width = 1, height = 1 } } }
   p.name = name
   p.type = "linked-container"
   p.hidden = true
@@ -74,9 +84,6 @@ local function port(name, tint)
   p.circuit_wire_max_distance = steel.circuit_wire_max_distance or 9
   p.circuit_connector = p.circuit_connector or table.deepcopy(steel.circuit_connector)
   p.draw_circuit_wires = true
-  if p.picture and p.picture.layers then
-    for _, l in pairs(p.picture.layers) do if not l.draw_as_shadow then l.tint = tint end end
-  end
   return p
 end
 
@@ -146,11 +153,21 @@ local function heat_port(name, tint)
   return p
 end
 
+-- Clicking the building opens it, like a chest: "open-gui" is the game's own click-to-open control. The script
+-- (control.lua) opens the factory's input port, which is what shows the panel.
+data:extend({
+  { type = "custom-input", name = "hyper-factory-open", key_sequence = "", linked_game_control = "open-gui", consuming = "none" },
+  { type = "custom-input", name = "hyper-factory-pause", key_sequence = "SHIFT + P", consuming = "none", order = "a" },
+  { type = "custom-input", name = "hyper-factory-management", key_sequence = "CONTROL + SHIFT + F", consuming = "none", order = "b" },
+})
+
 data:extend({
   heat_port("hyper-factory-heat-input", { r = 1, g = 0.5, b = 0.4, a = 1 }),
   factory,
-  port("hyper-factory-input-port", { r = 0.4, g = 1, b = 0.4, a = 1 }),
-  port("hyper-factory-output-port", { r = 1, g = 0.55, b = 0.3, a = 1 }),
+  port("hyper-factory-input-port", { r = 0.4, g = 1, b = 0.4, a = 1 }, "input-east"),
+  port("hyper-factory-input-port-south", { r = 0.4, g = 1, b = 0.4, a = 1 }, "input-south"),
+  port("hyper-factory-output-port", { r = 1, g = 0.55, b = 0.3, a = 1 }, "output-east"),
+  port("hyper-factory-output-port-south", { r = 1, g = 0.55, b = 0.3, a = 1 }, "output-south"),
   fluid_port("hyper-factory-fluid-input", { r = 0.4, g = 1, b = 0.4, a = 1 }),
   fluid_port("hyper-factory-fluid-output", { r = 1, g = 0.55, b = 0.3, a = 1 }),
 })

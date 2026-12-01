@@ -42,3 +42,15 @@ Constraints, so this does not create free items:
 - Stored intermediates belong to the factory's escrow. Removing or editing the factory returns them like machines and modules. Spoilable ones stay frozen (ADR-005).
 - The engine skips steps whose inputs did not change, and wakes them when a buffer changes (event-driven), so stored partial work costs no UPS while idle.
 
+## ADR-008: Power equipment lives inside the factory; generators burn only what is needed (2026-12-01)
+
+Factory Planner cannot express renewable generation, and a boiler is useless without the turbine that spends its steam, so generation is part of the compressed chain rather than a separate feature.
+
+- Boilers, turbines, burner generators, heat exchangers, solar panels (any mod's, including Pyanodons wind turbines, which are solar-panel prototypes) and accumulators are compressed with the machines and modelled from their prototype values.
+- Generators are engine steps that run **before** the consumers and burn fuel only for energy the consumers will really use. A dry run on a cloned state decides that, so a factory starved of ingredients does not waste fuel. The alternative (generate at full power, store or discard the rest) would burn coal for nothing and break the native comparison.
+- Energy order is free sources, reserve, generators, grid. Free and cheap energy is spent first, the grid is the last resort.
+- Whole crafts only (ADR-007): generator craft counts round up, and the surplus (under one craft per step) goes to a bounded slack reserve. Rounding down would make the grid pay a few joules each update for nothing.
+- Surplus is never exported. Exporting needs a native electric-network peer and a validated flow model; until then the factory only consumes. Unused energy beyond the reserve is counted as lost, so conservation stays exact.
+- Entities whose output is scripted (electric-energy-interface generators) are rejected, not approximated.
+- Rejected: modelling the whole thing as one averaged efficiency number. It hides the steam buffer, water use and rounding, and cannot be compared against native entities.
+

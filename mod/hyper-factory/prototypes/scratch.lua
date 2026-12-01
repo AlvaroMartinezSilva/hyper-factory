@@ -38,8 +38,6 @@ data:extend({
     type = "shortcut",
     name = "hyper-factory-import-fp",
     action = "lua",
-    technology_to_unlock = "hyper-factory",
-    unavailable_until_unlocked = true,
     icons = { { icon = "__base__/graphics/icons/assembling-machine-3.png", icon_size = 64, tint = { r = 1, g = 0.8, b = 0.4, a = 1 } } },
     small_icons = { { icon = "__base__/graphics/icons/assembling-machine-3.png", icon_size = 64, tint = { r = 1, g = 0.8, b = 0.4, a = 1 } } },
   },

@@ -4,6 +4,7 @@
 -- (including Pyanodons machines that only run with a module, see docs/PY_MODULE_CENSUS.md) are exact.
 
 local engine = require("scripts.engine")
+local P = require("scripts.power")
 
 local C = {}
 C.PLAN_VERSION = 1
@@ -135,6 +136,137 @@ function C.quality_spread(base, effect, unlocked)
   return spread
 end
 
+-- Mining: a drill's cycle is a pseudo recipe built from the resource prototype (steps carry `mining = resource`).
+-- The deposit is treated as inexhaustible (like Super Factory's virtual deposit); infinite resources (oil) are refused.
+C.MINE = "mine:"
+function C.mining_recipe(resource_name)
+  local r = prototypes.entity[resource_name]
+  if not (r and r.type == "resource" and not r.infinite_resource) then return nil end
+  local mine = r.mineable_properties
+  if not (mine and mine.minable and mine.products and #mine.products > 0 and (mine.mining_time or 0) > 0.001) then return nil end
+  local ings = {}
+  if mine.required_fluid then ings[1] = { type = "fluid", name = mine.required_fluid, amount = mine.fluid_amount or 0 } end
+  return { name = C.MINE .. resource_name, energy = mine.mining_time, ingredients = ings, products = mine.products,
+           maximum_productivity = math.huge, emissions_multiplier = 1 }
+end
+
+--- The recipe (or mining pseudo recipe) a plan step runs.
+function C.step_recipe(s)
+  if s.mining then return C.mining_recipe(s.mining) end
+  return prototypes.recipe[s.recipe]
+end
+
+--- How a plan step is written in chat text.
+function C.step_tag(s)
+  if s.mining then return "[entity=" .. s.mining .. "]" end
+  return "[recipe=" .. s.recipe .. "]"
+end
+
+--- Whether an item's fuel categories (an array or a set, depending on the API version) include one the burner accepts.
+function C.fuel_fits(item, burner)
+  local cats, own = burner.fuel_categories, item.fuel_categories
+  if not (cats and own) then return false end
+  for k, v in pairs(own) do
+    if cats[type(v) == "string" and v or k] then return true end
+  end
+  return false
+end
+
+--- The fuel a burner machine gets when the player picks none: coal, then wood, else the first allowed fuel.
+function C.default_fuel(proto)
+  local burner = proto.burner_prototype
+  if not burner then return nil end
+  local cats = burner.fuel_categories or {}
+  local function ok(name)
+    local item = prototypes.item[name]
+    return item and C.fuel_fits(item, burner) and (item.fuel_value or 0) > 0
+  end
+  for _, name in ipairs({ "coal", "wood", "solid-fuel" }) do if ok(name) then return name end end
+  local best
+  for name in pairs(prototypes.item) do if ok(name) and (not best or name < best) then best = name end end
+  return best
+end
+
+-- Add one machine's energy to a step. Electric and burner machines only. Returns an error string or nil.
+local function add_energy(s, proto, fuel, cons, pbonus, rmult)
+  local elec, burner = proto.electric_energy_source_prototype, proto.burner_prototype
+  local usage = (proto.energy_usage or 0) * math.max(0.2, 1 + cons)
+  local pmult = (rmult or 1) * math.max(0.2, 1 + pbonus)
+  if elec then
+    for pollutant, perj in pairs(elec.emissions_per_joule or {}) do
+      s.pollution_per_joule[pollutant] = ((s.pollution_per_joule[pollutant] or 0) * s.power + perj * pmult * usage) / math.max(1e-12, s.power + usage)
+    end
+    s.power = s.power + usage
+    s.drain = s.drain + (elec.drain or 0)
+  elseif burner then
+    local fi = fuel and prototypes.item[fuel]
+    if not fi then return "needs a fuel" end
+    if not ((fi.fuel_value or 0) > 0) then return "cannot burn " .. fuel .. " (no fuel value)" end
+    if not C.fuel_fits(fi, burner) then return "cannot burn " .. fuel .. " (wrong fuel category)" end
+    s.fuel = fuel
+    s.fuel_power = s.fuel_power + usage / math.max(1e-9, burner.effectivity or 1)
+    for pollutant, perj in pairs(burner.emissions_per_joule or {}) do
+      s.pollution_per_tick[pollutant] = (s.pollution_per_tick[pollutant] or 0) + perj * pmult * usage
+    end
+  else
+    return "has an energy source the factory cannot supply (only electric and burner machines)"
+  end
+  return nil
+end
+
+local function blank_step(recipe, mining, proto, productivity, cons)
+  return { recipe = recipe, mining = mining, productivity = productivity, consumption = cons, speed = 0, power = 0, drain = 0,
+           progress = 0, machines = {}, count = 0, pollution_per_joule = {}, fuel_power = 0, pollution_per_tick = {} }
+end
+
+--- One mining drill's contribution (added to `into` when given). opts: speed, productivity, consumption, pollution_bonus.
+-- Returns the step, or nil and a reason.
+function C.drill_step(proto, resource, fuel, opts, into)
+  opts = opts or {}
+  local res = prototypes.entity[resource]
+  if not res then return nil, "unknown resource " .. tostring(resource) end
+  local rr = C.mining_recipe(resource)
+  if not rr then return nil, resource .. " cannot be mined by a factory (infinite or not minable)" end
+  if not (proto.resource_categories and proto.resource_categories[res.resource_category]) then
+    return nil, "cannot mine " .. resource
+  end
+  if rr.ingredients[1] and #(proto.fluidbox_prototypes or {}) == 0 then
+    return nil, "cannot mine " .. resource .. " (it needs " .. rr.ingredients[1].name .. " and this drill has no fluid input)"
+  end
+  local cons = opts.consumption or 0
+  local s = into or blank_step(C.MINE .. resource, resource, proto, opts.productivity or 0, cons)
+  local err = add_energy(s, proto, fuel, cons, opts.pollution_bonus or 0, 1)
+  if err then return nil, err end
+  s.speed = s.speed + (opts.speed or proto.mining_speed or 0)
+  s.count = s.count + 1
+  s.machines[proto.name] = (s.machines[proto.name] or 0) + 1
+  return s
+end
+
+--- One crafting machine's contribution from its prototype alone (no modules). Returns the step, or nil and a reason.
+function C.crafter_step(proto, quality, recipe_name, fuel, force)
+  local rproto = prototypes.recipe[recipe_name]
+  if not rproto then return nil, "unknown recipe " .. tostring(recipe_name) end
+  local fits = false
+  for _, category in ipairs(rproto.categories or {}) do
+    if proto.crafting_categories and proto.crafting_categories[category] then fits = true break end
+  end
+  if not fits then return nil, "cannot craft " .. recipe_name end
+  local bad = check_recipe(rproto)
+  if bad then return nil, "recipe " .. recipe_name .. " " .. bad end
+  local prod = 0
+  local rec = force and force.valid and force.recipes[recipe_name]
+  if rec then prod = math.min(rec.productivity_bonus or 0, rproto.maximum_productivity or math.huge) end
+  local s = blank_step(recipe_name, nil, proto, prod, 0)
+  local err = add_energy(s, proto, fuel, 0, 0, rproto.emissions_multiplier or 1)
+  if err then return nil, err end
+  s.speed = proto.get_crafting_speed(quality) or 0
+  s.count = 1
+  s.machines[proto.name] = 1
+  if (s.speed or 0) <= 0 then return nil, "has no crafting speed" end
+  return s
+end
+
 --- Compile a set of entities (assembling machines, furnaces, beacons) of one force.
 -- Returns plan, nil on success; nil, { errors } on failure. Does not change the world.
 function C.compile_entities(entities, force)
@@ -145,26 +277,35 @@ function C.compile_entities(entities, force)
     end
   end
 
-  local selected, machines, beacons = {}, {}, {}
+  local selected, machines, beacons, powers, drills = {}, {}, {}, {}, {}
   for _, e in pairs(entities) do
     if e.valid and e.force == force then
-      if e.type == "assembling-machine" or e.type == "furnace" then
+      if e.type == "mining-drill" then
+        drills[#drills + 1] = e
+        selected[e.unit_number] = true
+      elseif e.type == "assembling-machine" or e.type == "furnace" then
         machines[#machines + 1] = e
         selected[e.unit_number] = true
       elseif e.type == "beacon" then
         beacons[#beacons + 1] = e
         selected[e.unit_number] = true
+      elseif P.TYPES[e.type] then
+        powers[#powers + 1] = e
+        selected[e.unit_number] = true
       end
     end
   end
-  if #machines == 0 then return nil, { "no assembling machines or furnaces selected" } end
+  if #machines == 0 and #powers == 0 and #drills == 0 then return nil, { "no assembling machines, furnaces, mining drills or power equipment selected" } end
   table.sort(machines, function(a, b) return a.unit_number < b.unit_number end)
+  table.sort(drills, function(a, b) return a.unit_number < b.unit_number end)
   table.sort(beacons, function(a, b) return a.unit_number < b.unit_number end)
+  table.sort(powers, function(a, b) return a.unit_number < b.unit_number end)
 
   local steps, step_index = {}, {}
   local escrow, escrow_index = {}, {}
   local contents, contents_index = {}, {}
   local beacon_power = 0
+  local drill_count = 0
 
   for _, e in ipairs(machines) do
     local proto = e.prototype
@@ -304,6 +445,55 @@ function C.compile_entities(entities, force)
     end
   end
 
+  -- Mining drills: the resource under the drill, its speed and bonuses as the live entity has them.
+  for _, e in ipairs(drills) do
+    local proto = e.prototype
+    local target = e.mining_target
+    local rname = target and target.valid and target.type == "resource" and target.name
+    local item, item_count = placing_item(e)
+    if not rname then fail(e, "is not mining a resource")
+    elseif not item then fail(e, "cannot be placed from an item, so it cannot be returned")
+    else
+      local fuel
+      if proto.burner_prototype and e.burner then
+        local cb = e.burner.currently_burning
+        if cb then fuel = type(cb.name) == "string" and cb.name or cb.name.name end
+        if not fuel and e.burner.inventory then
+          for _, c in pairs(e.burner.inventory.get_contents()) do fuel = c.name break end
+        end
+        fuel = fuel or C.default_fuel(proto)
+      end
+      local eff = e.effects or {}
+      local qn = qname(e.quality)
+      local prod = (eff.productivity or 0) + (force.valid and force.mining_drill_productivity_bonus or 0)
+      local cons = eff.consumption or 0
+      local speed = (proto.mining_speed or 0) * math.max(0.2, 1 + (eff.speed or 0))
+      local okb, beacons_of = pcall(e.get_beacons)
+      for _, b in pairs(okb and beacons_of or {}) do
+        if not selected[b.unit_number] and placing_item(b) then fail(e, "is affected by a beacon outside the selection; select that beacon too") end
+      end
+      local skey = "drill|" .. proto.name .. "|" .. qn .. "|" .. rname .. "|" .. (fuel or "") .. "|" .. string.format("%.6f|%.6f|%.6f", prod, cons, speed)
+      local s = steps[step_index[skey] or 0]
+      local step, err = C.drill_step(proto, rname, fuel, { speed = speed, productivity = prod, consumption = cons,
+        pollution_bonus = eff.pollution or 0 }, s)
+      if not step then fail(e, err)
+      else
+        if not s then steps[#steps + 1] = step; step_index[skey] = #steps end
+        drill_count = drill_count + 1
+        add_item(escrow, escrow_index, item, qn, item_count)
+        local okm, mods = pcall(e.get_module_inventory)
+        if okm and mods then
+          for _, c in pairs(mods.get_contents()) do add_item(escrow, escrow_index, c.name, c.quality, c.count) end
+        end
+        if proto.burner_prototype and e.burner then
+          for _, inv in ipairs({ e.burner.inventory, e.burner.burnt_result_inventory }) do
+            if inv then for _, c in pairs(inv.get_contents()) do add_item(contents, contents_index, c.name, c.quality, c.count) end end
+          end
+        end
+      end
+    end
+  end
+
   for _, b in ipairs(beacons) do
     local item, item_count = placing_item(b)
     local elec = b.prototype.electric_energy_source_prototype
@@ -321,15 +511,53 @@ function C.compile_entities(entities, force)
     end
   end
 
+  -- Power equipment: solar and wind panels, accumulators, boilers, turbines, burner generators.
+  local power, power_index = {}, {}
+  for _, e in ipairs(powers) do
+    local spec = { name = e.name, quality = qname(e.quality), count = 1 }
+    local item, item_count = placing_item(e)
+    if not item then
+      fail(e, "cannot be placed from an item, so it cannot be returned")
+    else
+      local proto = e.prototype
+      if e.burner then
+        -- The fuel it burns now, or the first fuel in its fuel slots (like a burner machine).
+        local cb = e.burner.currently_burning
+        if cb then spec.fuel = type(cb.name) == "string" and cb.name or cb.name.name end
+        if not spec.fuel and e.burner.inventory then
+          for _, c in pairs(e.burner.inventory.get_contents()) do spec.fuel = c.name break end
+        end
+        for _, inv in ipairs({ e.burner.inventory, e.burner.burnt_result_inventory }) do
+          if inv then
+            for _, c in pairs(inv.get_contents()) do add_item(contents, contents_index, c.name, c.quality, c.count) end
+          end
+        end
+      end
+      local fsrc = proto.fluid_energy_source_prototype
+      if (e.type == "generator" and proto.burns_fluid) or (e.type == "boiler" and fsrc and fsrc.burns_fluid) then
+        for _, fl in ipairs(entity_fluids(e)) do
+          local fp = prototypes.fluid[fl.name]
+          if fp and (fp.fuel_value or 0) > 0 then spec.fuel_fluid = fl.name break end
+        end
+      end
+      local k = spec.name .. "|" .. spec.quality .. "|" .. (spec.fuel or "") .. "|" .. (spec.fuel_fluid or "")
+      if power_index[k] then power[power_index[k]].count = power[power_index[k]].count + 1
+      else power[#power + 1] = spec; power_index[k] = #power end
+      add_item(escrow, escrow_index, item, qname(e.quality), item_count)
+    end
+  end
+
   if #errors > 0 then return nil, errors end
   local plan = {
     version = C.PLAN_VERSION,
     steps = steps,
+    power = #power > 0 and power or nil,
     beacon_power = beacon_power,
     escrow = escrow,
     contents = contents,
-    machine_count = #machines,
+    machine_count = #machines + drill_count,
     beacon_count = #beacons,
+    power_count = #powers,
   }
   local _, err = C.build(plan, 60, 4, 0, force)
   if err then return nil, { err } end
@@ -370,7 +598,154 @@ function C.scale_plan(plan, n)
   out.beacon_power = (plan.beacon_power or 0) * n
   out.machine_count = (plan.machine_count or 0) * n
   out.beacon_count = (plan.beacon_count or 0) * n
+  out.power_count = (plan.power_count or 0) * n
+  if plan.power then
+    out.power = {}
+    for i, spec in ipairs(plan.power) do
+      local c = copy(spec)
+      c.count = c.count * n
+      out.power[i] = c
+    end
+  end
   return out
+end
+
+local function power_key(s) return s.name .. "|" .. (s.quality or "normal") .. "|" .. (s.fuel or "") .. "|" .. (s.fuel_fluid or "") end
+
+local function escrow_add(plan, name, quality, count)
+  for _, c in ipairs(plan.escrow) do
+    if c.name == name and c.quality == quality then c.count = c.count + count return end
+  end
+  plan.escrow[#plan.escrow + 1] = { name = name, quality = quality, count = count }
+end
+
+--- Add power equipment (a spec { name, quality?, count, fuel?, fuel_fluid? }) to a plan, per copy of the plan.
+-- The plan is checked as a whole first: steam turbines need boilers that make their steam, and so on.
+-- Changes the plan and its equipment list only on success. Returns true, or nil and a reason.
+function C.add_power(plan, spec)
+  local s = { name = spec.name, quality = qname(spec.quality), count = math.floor(tonumber(spec.count) or 0),
+              fuel = spec.fuel, fuel_fluid = spec.fuel_fluid }
+  local _, err = P.check(s)
+  if err then return nil, err end
+  local list = {}
+  local merged = false
+  for i, e in ipairs(plan.power or {}) do
+    list[i] = copy(e)
+    if power_key(e) == power_key(s) then list[i].count = list[i].count + s.count; merged = true end
+  end
+  if not merged then list[#list + 1] = s end
+  local test = {}
+  for k, v in pairs(plan) do test[k] = v end
+  test.power = list
+  local _, berr = C.build(test, 60, 4, 0, nil)
+  if berr then return nil, berr end
+  local item, per = P.place_item(s.name)
+  plan.power = list
+  plan.power_count = (plan.power_count or 0) + s.count
+  escrow_add(plan, item, s.quality, s.count * (per or 1))
+  return true, nil
+end
+
+--- Remove power equipment by its index in plan.power. Returns true, or nil and a reason.
+function C.remove_power(plan, index)
+  local e = plan.power and plan.power[index]
+  if not e then return nil, "no such equipment" end
+  local list = {}
+  for i, x in ipairs(plan.power) do if i ~= index then list[#list + 1] = copy(x) end end
+  local test = {}
+  for k, v in pairs(plan) do test[k] = v end
+  test.power = #list > 0 and list or nil
+  local _, berr = C.build(test, 60, 4, 0, nil)
+  if berr then return nil, berr end
+  local item, per = P.place_item(e.name)
+  for _, c in ipairs(plan.escrow) do
+    if c.name == item and c.quality == qname(e.quality) then c.count = c.count - e.count * (per or 1) end
+  end
+  for i = #plan.escrow, 1, -1 do if plan.escrow[i].count <= 0 then table.remove(plan.escrow, i) end end
+  plan.power = test.power
+  plan.power_count = math.max(0, (plan.power_count or 0) - e.count)
+  return true, nil
+end
+
+function C.new_plan()
+  return { version = C.PLAN_VERSION, steps = {}, beacon_power = 0, escrow = {}, contents = {}, machine_count = 0,
+           beacon_count = 0, power_count = 0 }
+end
+
+local function place_proto(proto)
+  local items = proto.items_to_place_this
+  if items and items[1] then return items[1].name, items[1].count or 1 end
+  return nil
+end
+
+--- Add lines made by hand to a plan, per copy of the plan. spec = { machine, quality?, recipe | resource, count, fuel? }.
+-- A mining drill takes a resource, a crafting machine a recipe; a burner machine gets `fuel` or the default fuel.
+-- The plan is built as a whole first and changed only on success. Returns true, or nil and a reason.
+function C.add_lines(plan, specs, force)
+  local added = {}
+  for _, spec in ipairs(specs) do
+    local n = math.floor(tonumber(spec.count) or 0)
+    if n < 1 then return nil, "the count must be at least 1" end
+    local proto = spec.machine and prototypes.entity[spec.machine]
+    if not proto then return nil, "choose a machine first" end
+    local q = qname(spec.quality)
+    local item, per = place_proto(proto)
+    if not item then return nil, proto.name .. " cannot be placed from an item, so it cannot be returned" end
+    local step, err
+    if proto.type == "mining-drill" then
+      if not spec.resource then return nil, "choose the resource to mine" end
+      local opts = { productivity = force and force.valid and force.mining_drill_productivity_bonus or 0 }
+      step, err = C.drill_step(proto, spec.resource, spec.fuel or C.default_fuel(proto), opts)
+    elseif proto.type == "assembling-machine" or proto.type == "furnace" then
+      if not spec.recipe then return nil, "choose the recipe to make" end
+      step, err = C.crafter_step(proto, q, spec.recipe, spec.fuel or C.default_fuel(proto), force)
+    else
+      return nil, proto.name .. " is not a crafting machine, furnace or mining drill"
+    end
+    if not step then return nil, proto.name .. ": " .. err end
+    C.scale_step(step, n)
+    step.spec = { machine = proto.name, quality = q, count = n }
+    added[#added + 1] = { step = step, item = item, per = per or 1, quality = q, count = n }
+  end
+  if #added == 0 then return nil, "nothing to add" end
+  local steps = {}
+  for i, st in ipairs(plan.steps) do steps[i] = st end
+  for _, a in ipairs(added) do steps[#steps + 1] = a.step end
+  local test = {}
+  for k, v in pairs(plan) do test[k] = v end
+  test.steps = steps
+  local _, berr = C.build(test, 60, 4, 0, force)
+  if berr then return nil, berr end
+  plan.steps = steps
+  for _, a in ipairs(added) do
+    escrow_add(plan, a.item, a.quality, a.count * a.per)
+    plan.machine_count = (plan.machine_count or 0) + a.count
+  end
+  return true, nil
+end
+
+--- Remove a line that was added by hand (it has a `spec`) by its step index. Returns true, or nil and a reason.
+function C.remove_line(plan, index, force)
+  local st = plan.steps[index]
+  if not st then return nil, "no such line" end
+  if not st.spec then return nil, "only lines added by hand can be removed; unpack and compress again" end
+  local steps = {}
+  for i, x in ipairs(plan.steps) do if i ~= index then steps[#steps + 1] = x end end
+  local test = {}
+  for k, v in pairs(plan) do test[k] = v end
+  test.steps = steps
+  if #steps > 0 or (plan.power and #plan.power > 0) then
+    local _, berr = C.build(test, 60, 4, 0, force)
+    if berr then return nil, berr end
+  end
+  local item, per = place_proto(prototypes.entity[st.spec.machine])
+  for _, c in ipairs(plan.escrow) do
+    if c.name == item and c.quality == st.spec.quality then c.count = c.count - st.spec.count * (per or 1) end
+  end
+  for i = #plan.escrow, 1, -1 do if plan.escrow[i].count <= 0 then table.remove(plan.escrow, i) end end
+  plan.steps = steps
+  plan.machine_count = math.max(0, (plan.machine_count or 0) - st.spec.count)
+  return true, nil
 end
 
 function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
@@ -390,7 +765,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   -- own output port instead of feeding them.
   local accept = {}
   for _, s in ipairs(plan.steps) do
-    local r = prototypes.recipe[s.recipe]
+    local r = C.step_recipe(s)
     for _, ing in pairs(r and r.ingredients or {}) do
       if ing.type == "fluid" then
         local k = C.fkey(ing.name)
@@ -408,7 +783,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
     end
   end
   for i, s in ipairs(plan.steps) do
-    local r = prototypes.recipe[s.recipe]
+    local r = C.step_recipe(s)
     if not r then return nil, "recipe " .. tostring(s.recipe) .. " no longer exists" end
     local bad = check_recipe(r)
     if bad then return nil, "recipe " .. s.recipe .. " " .. bad end
@@ -541,6 +916,32 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   end
   for pollutant, v in pairs(pollution) do pollution[pollutant] = v / math.max(1e-12, total_power) end
 
+  -- Power equipment: generator steps run before the consumers (engine.lua); solar and accumulators are
+  -- described for the factory, which supplies the free energy each update.
+  local recipe_levels = engine.levels(steps)
+  local power
+  if plan.power and #plan.power > 0 then
+    local ctx = { consumed = consumed, produced = produced, flow = flow, biggest = biggest, temps = temps,
+                  temp_flow = temp_flow, ranges = ranges, dt = dt, C = C }
+    local pc, perr = P.compile(plan.power, ctx)
+    if not pc then return nil, perr end
+    local offset = #steps
+    for _, st in ipairs(pc.steps) do
+      table.sort(st.ingredients, function(a, b) return a.key < b.key end)
+      table.sort(st.products, function(a, b) return a.key < b.key end)
+      steps[#steps + 1] = st
+    end
+    if pc.heat_min then heat_min = math.max(heat_min or -math.huge, pc.heat_min) end
+    local levels = engine.levels(pc.steps)
+    for _, level in ipairs(levels) do for j, idx in ipairs(level) do level[j] = idx + offset end end
+    local slack = math.max(1, 2 * (pc.chain + pc.full_free))
+    power = { levels = levels, chain = pc.chain, slack = slack, reserve_cap = pc.capacity + slack, capacity = pc.capacity,
+              charge_per_tick = pc.rate, discharge_per_tick = pc.rate, free = pc.free }
+    for _, st in ipairs(pc.steps) do
+      for pollutant, v in pairs(st.pollution_per_craft or {}) do if v == 0 then st.pollution_per_craft[pollutant] = nil end end
+    end
+  end
+
   local internal, cap = {}, {}
   for k in pairs(produced) do
     if consumed[k] then internal[k] = true end
@@ -564,7 +965,8 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   end
   local compiled = {
     steps = steps,
-    levels = engine.levels(steps),
+    levels = recipe_levels,
+    power = power,
     drain = drain,
     internal = internal,
     cap = cap,

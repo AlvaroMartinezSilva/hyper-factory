@@ -205,7 +205,7 @@ local function finish(job)
   if #errors > 0 then return nil, errors end
   local _, err = C.build(plan, 60, 4, 0, force)
   if err then return nil, { err } end
-  return { plan = plan, needs = needs, skipped = skipped }, nil
+  return { plan = plan, needs = needs, skipped = skipped, unsupported = job.unsupported }, nil
 end
 
 --- Start importing the player's open Factory Planner factory. Returns a job id or nil, error.
@@ -219,18 +219,25 @@ function I.start(player)
   local lines = {}
   collect(packed.top_floor, lines)
   if #lines == 0 then return nil, "the Factory Planner factory has no lines" end
-  local specs = {}
+  local specs, unsupported = {}, {}
   for i, l in ipairs(lines) do
-    local spec, err = spec_of(l)
-    if not spec then return nil, "line " .. i .. ": " .. err end
-    specs[#specs + 1] = spec
+    local rname = l.recipe.proto.name
+    if rname:find("^impostor%-") then
+      -- Factory Planner's pseudo recipes (mining, research, pumping...) have no prototype: skip them, say so.
+      unsupported[#unsupported + 1] = (rname:gsub("^impostor%-", ""):sub(1, 40))
+    else
+      local spec, err = spec_of(l)
+      if not spec then return nil, "line " .. i .. ": " .. err end
+      specs[#specs + 1] = spec
+    end
   end
+  if #specs == 0 then return nil, "the Factory Planner factory has no supported lines (only mining/research lines)" end
   local s = surface(player.force)
   storage.import_next = (storage.import_next or 0) + 1
   local id = storage.import_next
   -- Each job gets its own row of the hidden surface, so jobs never meet.
   local y = (id % 256) * 128
-  local job = { id = id, player_index = player.index, force = player.force, name = packed.name, built = {}, helpers = {}, tick = game.tick }
+  local job = { unsupported = unsupported, id = id, player_index = player.index, force = player.force, name = packed.name, built = {}, helpers = {}, tick = game.tick }
   for i = 1, #specs do s.request_to_generate_chunks({ (i - 1) * SPACING, y }, 1) end
   s.force_generate_chunk_requests()
   for i, spec in ipairs(specs) do

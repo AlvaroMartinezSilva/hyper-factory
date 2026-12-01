@@ -4,7 +4,7 @@ A Factorio 2.1 mod that compresses a built production area into one simulated fa
 
 ## How to use
 
-1. Research **Hyper Factory** (needs Automation 2 or Electronics) and craft a Hyper Factory frame.
+1. Craft a Hyper Factory frame (no research). You can skip step 2 and 3 and configure the frame by hand, see **Configuring by hand** below.
 2. Build and tune the real production area as usual: machines, recipes, modules, beacons. For Pyanodons farms and breeders, insert the creature module; machines without one are rejected because they are effectively stopped.
 3. Take the **Hyper Factory compressor** from the shortcut bar. Alt-select an area to preview, or select it to compress. The frame must be in your inventory. Machines, modules and beacons go into the factory's escrow and are replaced by one Hyper Factory item that carries the plan.
 4. Place the Hyper Factory and connect it to the electric network.
@@ -15,6 +15,12 @@ A Factorio 2.1 mod that compresses a built production area into one simulated fa
 5. Open a port to see the status panel. **Unpack** returns every machine, module and beacon, the frame, and all buffered items. Buffered fluids are lost, like fluid left in a mined machine.
 
 A mined factory keeps its plan, progress and buffers in the item, so it can be moved.
+
+**Configuring by hand.** Place an empty frame and click it (or one of its ports) to open the panel; its **Lines** tab adds machines without Factory Planner or built machines: pick a machine, a recipe (crafting machines and furnaces) or a resource (mining drills), a count and optionally a fuel, and press Add. Machines in your inventory move into the factory; otherwise it asks for them at its input port. A burner machine with no fuel chosen burns coal (else the first allowed fuel) taken from the input port, so **a burner mining drill runs on coal fed to the input port**, an electric one on the grid. A mining drill's deposit is treated as inexhaustible, like Super Factory's virtual deposit; oil and other infinite resources, and drills that need a fluid they cannot take, are refused. Lines added by hand can be removed again with their x button.
+
+**Mining drills** can also be compressed from the real thing: select them on their ore, and the factory keeps the resource, speed, modules and fuel.
+
+**Pause and management center.** Shift + P on a hovered factory pauses or resumes it (a paused factory keeps its buffers and machines). Ctrl + Shift + F, or the **Management center** button in a panel, lists every factory of your force with its state, location and lines, and pauses or resumes one or all. The panel has tabs: Overview, Lines, Power, Stock.
 
 **Output multiplier.** The âˆ’ and + buttons in the panel (Shift for steps of 10) set how many copies of its machines a factory runs, from 1 to 1000. Everything scales: speed, power, fuel, heat and pollution. A factory runs at the largest multiplier its machines pay for: raise it, and it keeps running at the old multiplier until the extra machines, modules and beacons reach its input port. Lower it, and the surplus comes out of the output port. Mined factories and blueprints keep the multiplier; a blueprint asks for all the copies.
 
@@ -43,10 +49,10 @@ A mined factory keeps its plan, progress and buffers in the item, so it can be m
 
 These are rejected with a clear message and never simulated wrongly:
 - more than 6 input or 6 output fluids per factory;
+- Factory Planner research, mining and pumping lines (`impostor-*`), which are left out of an import with a note;
 - negative quality effects on machines that allow them (they count as 0, the default limit).
 
 These are not part of a factory; selected ones are left standing:
-- mining drills, which depend on the ore under them;
 - labs, which work on the force's current research;
 - rocket silos, including the Py mega-farm, which grows ore patches for harvesters instead of making items.
 
@@ -74,8 +80,10 @@ See [progress](docs/PROGRESS.md) for the roadmap.
 - `python tests/run_ingame.py py 400000` and `python tests/run_ingame.py pycompile 600`: need the pinned Pyanodons set from `poc/py/versions.sha256`.
 - `python tests/run_ingame.py bench <ticks> native:N|hyper:N:F`: UPS benchmark. The results and method are in [performance](docs/PERFORMANCE_STRATEGY.md).
 
-Research, feasibility experiments and decisions are in [docs/](docs/). Research source checkouts are kept locally in `research/sources/` and are excluded from Git. No upstream code has been incorporated.
+Research, feasibility experiments and decisions are in [docs/](docs/). Research source checkouts are kept locally in `research/sources/` and are excluded from Git. No upstream code has been incorporated; the only upstream material is the factory art listed below.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Third-party mods referenced in research (Pyanodons, Factory Planner, Super Factory and others) keep their own licenses and are not included in this repository.
+MIT, see [LICENSE](LICENSE). Third-party mods referenced in research (Pyanodons, Factory Planner and others) keep their own licenses and are not included in this repository.
+
+The factory sprite, its shadow and its icon (`mod/hyper-factory/graphics/`) are the small building of [Super Factory](https://mods.factorio.com/mod/super-factory) 1.0.2, which is MIT licensed (copyright 2022 Patrick 'Quezler' Mounier; Super Factory is by Chand, based on Magic Huts). The license text is in `mod/hyper-factory/LICENSE-super-factory.txt`. The frame recipe also follows that building's small tier: one wooden chest, 10 s, no research.
