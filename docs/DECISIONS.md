@@ -64,3 +64,14 @@ The owner compared the windows with the original Super Factory and chose its wor
 - Modules stay per machine and exact: Pyanodons creature modules are mandatory and differ per line. Building-level module slots were not added because they would stack on top of the per-machine effects; this can be revisited if the owner wants them.
 - Backward compatibility: packed items and factories from older saves still work, and their plans are added to the library on load.
 
+## ADR-010: Research and Pyanodons TURD apply to existing plans (2026-12-01)
+
+The owner wants Super Factory's features working under Pyanodons, research included. Super Factory reacts to research and TURD changes by invalidating the plan and asking for a reimport (`plan.lua` `Plan.revalidate`, `py-technology.lua`). Hyper Factory updates the plan instead, because it knows each machine's own effects.
+
+- Each plan line now stores its machine name, the machine's own module effects (`LuaEntity.effects`: modules, beacons, base effect, TURD hidden beacon) and the TURD effects that were in them. When a plan is built for a force, the line's speed, energy, pollution, productivity and quality effect are recomputed from those plus the force's current recipe productivity (or mining productivity), and the TURD effects published now.
+- Measured: `LuaEntity.productivity_bonus` of a crafting machine does not include the recipe's researched bonus; the game adds it on top (37 native crafts with 30 % researched gave 48 gears). Before this change, plans ignored recipe productivity research entirely.
+- TURD state comes from Pyanodons' `fp-integration-pyalienlife` interface (module effects, recipe and machine substitutions), the same source Super Factory and Factory Planner use. A TURD choice raises no event, so the state is stored per force and polled every 300 ticks, and on research events; factories of a force whose state changed are recompiled (running state and buffers stay).
+- A TURD recipe replacement makes lines of assembling machines that can make the new recipe run it, as Pyanodons does to placed machines. A machine replacement scales speed and energy by the replacement's prototype; the escrow keeps the original machine items.
+- Speed, consumption and pollution effects use the game's 20 % floor. Lines made before 0.9 have no stored effects and keep their numbers.
+- Super Factory has no labs, reactors or power export; Hyper Factory's power equipment (ADR-008) already goes further. Its construction requests are matched with an item request proxy on the input port.
+

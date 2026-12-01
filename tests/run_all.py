@@ -34,6 +34,9 @@ SUITE = {
     "pyheat": ([py, "tests/run_ingame.py", "pyheat", "20000"], True),
     "pyfp": ([py, "tests/run_ingame.py", "pyfp", "1000"], True),
     "pycompile": ([py, "tests/run_ingame.py", "pycompile", "600"], True),
+    "robots": ([py, "tests/run_ingame.py", "robots", "3700"], False),
+    "research":([py, "tests/run_ingame.py", "research", "1600"], False),
+    "pyresearch":([py, "tests/run_ingame.py", "pyresearch", "600"], True),
     "py": ([py, "tests/run_ingame.py", "py", "400000"], True),
 }
 

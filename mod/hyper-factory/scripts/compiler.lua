@@ -5,6 +5,7 @@
 
 local engine = require("scripts.engine")
 local P = require("scripts.power")
+local PT = require("scripts.pytech")
 
 local C = {}
 C.PLAN_VERSION = 1
@@ -38,6 +39,18 @@ local function add_item(list, index, name, quality, count)
     list[#list + 1] = { name = name, quality = quality, count = count }
     index[k] = #list
   end
+end
+
+-- A machine's module effects as the engine applies them (modules, beacons, base effect; no research).
+local function effects_of(e)
+  local ok, eff = pcall(function() return e.effects end)
+  local fx = {}
+  for _, k in ipairs(PT.FIELDS) do fx[k] = ok and eff and eff[k] or 0 end
+  return fx
+end
+
+local function fx_key(fx)
+  return string.format("%.6f|%.6f|%.6f|%.6f|%.6f", fx.speed, fx.productivity, fx.consumption, fx.pollution, fx.quality)
 end
 
 local function placing_item(entity)
@@ -367,16 +380,20 @@ function C.compile_entities(entities, force)
       if not bad then
         local prod = math.min(e.productivity_bonus or 0, rproto.maximum_productivity or math.huge)
         local cons = e.consumption_bonus or 0
-        local skey = recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons) .. "|" .. (fuel or "")
+        -- The machine's own effects (modules, beacons, base effect, Pyanodons TURD) without research, so later
+        -- research and TURD choices can be applied to the plan (C.effective).
+        local fx = effects_of(e)
+        local skey = e.name .. "|" .. recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons) .. "|" .. (fuel or "")
           .. "|" .. (ffuel or "") .. "|" .. (funit and string.format("%.3f", funit) or "")
-          .. "|" .. rqn .. "|" .. string.format("%.4f", qeffect) .. "|" .. (hsrc and "heat" or "")
+          .. "|" .. rqn .. "|" .. string.format("%.4f", qeffect) .. "|" .. (hsrc and "heat" or "") .. "|" .. fx_key(fx)
         local s = steps[step_index[skey] or 0]
         if not s then
           s = { recipe = recipe.name, quality = rqn ~= "normal" and rqn or nil, quality_effect = qeffect > 0 and qeffect or nil,
                 productivity = prod, consumption = cons, speed = 0, power = 0, drain = 0,
                 progress = 0, machines = {}, count = 0, pollution_per_joule = {},
                 fuel = fuel, fuel_power = 0, pollution_per_tick = {},
-                fuel_fluid = ffuel, fuel_unit = funit, fuel_min_temp = fsrc and not fsrc.burns_fluid and ffuel and fluid_temp(e, ffuel) or nil }
+                fuel_fluid = ffuel, fuel_unit = funit, fuel_min_temp = fsrc and not fsrc.burns_fluid and ffuel and fluid_temp(e, ffuel) or nil,
+                machine = e.name, fx = fx, turd = PT.live_effects(force, e.name) }
           steps[#steps + 1] = s
           step_index[skey] = #steps
         end
@@ -477,13 +494,18 @@ function C.compile_entities(entities, force)
       for _, b in pairs(okb and beacons_of or {}) do
         if not selected[b.unit_number] and placing_item(b) then fail(e, "is affected by a beacon outside the selection; select that beacon too") end
       end
+      local fx = effects_of(e)
       local skey = "drill|" .. proto.name .. "|" .. qn .. "|" .. rname .. "|" .. (fuel or "") .. "|" .. string.format("%.6f|%.6f|%.6f", prod, cons, speed)
+        .. "|" .. fx_key(fx)
       local s = steps[step_index[skey] or 0]
       local step, err = C.drill_step(proto, rname, fuel, { speed = speed, productivity = prod, consumption = cons,
         pollution_bonus = eff.pollution or 0 }, s)
       if not step then fail(e, err)
       else
-        if not s then steps[#steps + 1] = step; step_index[skey] = #steps end
+        if not s then
+          step.machine, step.fx, step.turd = proto.name, fx, PT.live_effects(force, proto.name)
+          steps[#steps + 1] = step; step_index[skey] = #steps
+        end
         drill_count = drill_count + 1
         add_item(escrow, escrow_index, item, qn, item_count)
         local okm, mods = pcall(e.get_module_inventory)
@@ -711,6 +733,8 @@ function C.add_lines(plan, specs, force)
       return nil, proto.name .. " is not a crafting machine, furnace or mining drill"
     end
     if not step then return nil, proto.name .. ": " .. err end
+    -- No modules: research and Pyanodons TURD effects are applied when the plan is built (C.effective).
+    step.machine, step.fx, step.turd = proto.name, { speed = 0, productivity = 0, consumption = 0, pollution = 0, quality = 0 }, {}
     C.scale_step(step, n)
     step.spec = { machine = proto.name, quality = q, count = n }
     added[#added + 1] = { step = step, item = item, per = per or 1, quality = q, count = n }
@@ -756,10 +780,69 @@ function C.remove_line(plan, index, force)
   return true, nil
 end
 
+local function mult(x) return math.max(0.2, 1 + (x or 0)) end
+
+--- A plan step as it runs for this force now. Steps keep the machine's own effects (`fx`: modules, beacons, base
+-- effect and the Pyanodons TURD effects that were inside them, `turd`) apart from research, so research finished
+-- later (recipe and mining productivity) and TURD choices (module effects, recipe and machine replacements) apply
+-- to plans already in factories, as they would to the real machines. Steps from before 0.8.1 keep their numbers.
+function C.effective(s, force)
+  if not (s.fx and s.machine and force and force.valid) then return s end
+  local machine = PT.machine(force, s.machine)
+  local a, b = prototypes.entity[s.machine], prototypes.entity[machine]
+  if not (a and b) or ((a.electric_energy_source_prototype ~= nil) ~= (b.electric_energy_source_prototype ~= nil))
+    or ((a.burner_prototype ~= nil) ~= (b.burner_prototype ~= nil)) then
+    machine, b = s.machine, a
+  end
+  local now, was, new = PT.effects(force, machine), s.turd or {}, {}
+  for _, k in ipairs(PT.FIELDS) do new[k] = (s.fx[k] or 0) + (now[k] or 0) - (was[k] or 0) end
+  local speed = mult(new.speed) / mult(s.fx.speed)
+  local cons = mult(new.consumption) / mult(s.fx.consumption)
+  local poll = mult(new.pollution) / mult(s.fx.pollution)
+  local c = copy(s)
+  if machine ~= s.machine then
+    -- A TURD machine replacement: the same machines, rebuilt as the replacement (Pyanodons does that in the world).
+    if s.mining then speed = speed * (b.mining_speed or 0) / math.max(1e-9, a.mining_speed or 0)
+    else speed = speed * (b.get_crafting_speed() or 0) / math.max(1e-9, a.get_crafting_speed() or 0) end
+    cons = cons * (b.energy_usage or 0) / math.max(1e-9, a.energy_usage or 0)
+    local ea, eb = a.electric_energy_source_prototype, b.electric_energy_source_prototype
+    if ea and eb and (ea.drain or 0) > 0 then c.drain = (s.drain or 0) * (eb.drain or 0) / ea.drain end
+    c.machine = machine
+  end
+  c.speed = (s.speed or 0) * speed
+  for _, k in ipairs({ "power", "fuel_power", "heat_power" }) do if s[k] then c[k] = s[k] * cons end end
+  for p, v in pairs(s.pollution_per_tick or {}) do c.pollution_per_tick[p] = v * cons * poll end
+  for p, v in pairs(s.pollution_per_joule or {}) do c.pollution_per_joule[p] = v * poll end
+  local research = 0
+  if s.mining then
+    if b.uses_force_mining_productivity_bonus ~= false then research = force.mining_drill_productivity_bonus or 0 end
+    c.productivity = math.max(0, new.productivity) + research
+  else
+    -- A TURD recipe replacement: machines that ran the old recipe run the new one (only assembling machines,
+    -- as in Pyanodons, and only when the machine can make it).
+    local to = PT.recipe(force, s.recipe)
+    local rp = prototypes.recipe[to]
+    if to ~= s.recipe and rp and b.type == "assembling-machine" then
+      for _, category in ipairs(rp.categories or {}) do
+        if b.crafting_categories and b.crafting_categories[category] then c.recipe = to break end
+      end
+    end
+    local rec = force.recipes[c.recipe]
+    research = rec and rec.productivity_bonus or 0
+    local r = prototypes.recipe[c.recipe]
+    c.productivity = math.min(math.max(0, new.productivity) + research, r and r.maximum_productivity or math.huge)
+    local q = math.max(0, new.quality)
+    c.quality_effect = q > 0 and q or nil
+  end
+  return c
+end
+
 function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   if type(plan) ~= "table" or plan.version ~= C.PLAN_VERSION or type(plan.steps) ~= "table" then
     return nil, "unknown plan format"
   end
+  local psteps = {}
+  for i, s in ipairs(plan.steps) do psteps[i] = C.effective(s, force) end
   local unlocked = force and force.valid and function(name) return force.is_quality_unlocked(name) end or nil
   local surcharge = 1 + (surcharge_pct or 0) / 100
   local steps, consumed, produced, flow, biggest = {}, {}, {}, {}, {}
@@ -772,7 +855,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   -- fluid made at a temperature its consumers reject (Py steam coolers, brick heaters) leaves through its
   -- own output port instead of feeding them.
   local accept = {}
-  for _, s in ipairs(plan.steps) do
+  for _, s in ipairs(psteps) do
     local r = C.step_recipe(s)
     for _, ing in pairs(r and r.ingredients or {}) do
       if ing.type == "fluid" then
@@ -790,7 +873,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
       accept[k] = rg
     end
   end
-  for i, s in ipairs(plan.steps) do
+  for i, s in ipairs(psteps) do
     local r = C.step_recipe(s)
     if not r then return nil, "recipe " .. tostring(s.recipe) .. " no longer exists" end
     local bad = check_recipe(r)

@@ -1,6 +1,6 @@
 # Hyper Factory
 
-A Factorio 2.1 mod that runs a whole production chain in one simulated building, with Pyanodons as the primary target. **Status: alpha (0.8.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines and mining drills, with power equipment, quality, a plan library, Factory Planner import, three building sizes and an output multiplier; not yet tried by hand in a long playthrough.**
+A Factorio 2.1 mod that runs a whole production chain in one simulated building, with Pyanodons as the primary target. **Status: alpha (0.9.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines and mining drills, with power equipment, quality, research and Pyanodons TURD applied to placed factories, robot delivery of machines, a plan library, Factory Planner import, three building sizes and an output multiplier; not yet tried by hand in a long playthrough.**
 
 ## How to use
 
@@ -11,7 +11,7 @@ Like Super Factory, buildings are empty and plans live in a **plan library** (on
    - **Import from Factory Planner**, see below.
    - **By hand**: **New empty plan** in the library, then add lines and power equipment with its forms.
 2. **Craft a building** (no research): small (5x5, a wooden chest), medium (7x7, an iron chest) or large (9x9, a steel chest). They differ only in how many fluid ports fit on their edges: 6, 8 and 12 inputs and as many outputs. The library shows the smallest building each plan fits. The medium and large costs are our choice and not balanced yet.
-3. **Place it, click it, and bind a plan.** The window lists the library's plans that fit and a **Bind** button. The machines, modules and beacons the plan lists are taken from your inventory and the input port; until all are there the building waits ("needs ..."). **Insert equipment from inventory** moves what is still missing. **Change plan** binds another plan; **Unbind** empties the building and gives its machines, modules and buffered items back.
+3. **Place it, click it, and bind a plan.** The window lists the library's plans that fit and a **Bind** button. The machines, modules and beacons the plan lists are taken from your inventory and the input port, and construction robots bring what is missing; until all are there the building waits ("needs ..."). **Insert equipment from inventory** moves what is still missing. **Change plan** binds another plan; **Unbind** empties the building and gives its machines, modules and buffered items back.
 4. Connect the building to the electric network.
    - **Items:** feed the input ports on the west and north sides and empty the output ports on the east and south sides. All item input ports share one inventory, and so do all item output ports.
    - **Fluids:** each fluid gets its own pipe port, marked with the fluid's icon: inputs on the west and north, outputs on the east and south. Connect one pipe per fluid.
@@ -40,6 +40,8 @@ Mining a building gives back an empty building item plus its machines, modules a
 ## What is simulated
 
 - Speed, productivity and consumption come from the live machines, so modules, beacons and Py TURD hidden beacons are exact. See [ADR-006](docs/DECISIONS.md).
+- **Research and Pyanodons TURD keep applying after a plan is made.** Each line keeps its machine's own effects apart from research, so recipe productivity and mining productivity researched later (or reversed) reach factories at once, like native machines. A TURD upgrade chosen later in Pyanodons' window changes the machines' module effects, and swaps recipes and machines, within 5 seconds (Pyanodons raises no event for it, so its published Factory Planner interface is polled). Plans made before 0.9 keep their numbers. See [ADR-010](docs/DECISIONS.md).
+- **Construction robots deliver missing equipment.** While a building lacks machines, modules or beacons, an item request on its input port asks robots of the logistic network to bring them.
 - Each recipe is its own step. Steps advance in dependency order with bounded internal buffers. When only part of a chain has inputs, that part still runs and its intermediates wait for later. Independent lines run in parallel, and contested inputs are shared proportionally. Only whole crafts happen. See [ADR-007](docs/DECISIONS.md) and [the engine](docs/SIMULATION_ENGINE.md).
 - Probabilistic and productivity-excluded outputs are exact over time (expected value with deterministic carry). This matters because Py has 3,485 probabilistic recipes, and 2,012 recipes have outputs excluded from productivity; see the [Py census](docs/PY_MODULE_CENSUS.md).
 - Energy uses the real power plus a configurable surcharge (default 10 %). A shortage slows every step like a brownout. Pollution and production statistics are reported.
@@ -67,8 +69,8 @@ These are not part of a factory; selected ones are left standing:
 
 See [progress](docs/PROGRESS.md) for the roadmap.
 
-**Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,937 visible Py recipes, adding the creature module or fuel a player would, and compresses it. Furnaces are filled with their ingredients and run until they pick the recipe themselves.
-- **Compiles:** 6,840 (98.6 %).
+**Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,939 visible Py recipes, adding the creature module or fuel a player would, and compresses it. Furnaces are filled with their ingredients and run until they pick the recipe themselves.
+- **Compiles:** 6,842 (98.6 %).
 - **Not supported:** 96 recipes of the Py mega-farm (a rocket silo, see above).
 - **Test limit:** 1 furnace that picks a different recipe from the same ingredients.
 

@@ -5,14 +5,17 @@ local I = require("scripts.importer")
 local P = require("scripts.power")
 local M = require("scripts.management")
 local L = require("scripts.library")
+local PT = require("scripts.pytech")
 
 script.on_init(function()
   F.init_storage()
+  PT.refresh_all()
   F.rebuild_buckets()
 end)
 
 script.on_configuration_changed(function()
   F.init_storage()
+  PT.refresh_all()
   -- Prototypes or mods may have changed: re-validate every plan against the current game (fail closed).
   F.recompile_all()
   -- Saves before 0.8 had no plan library: keep the plan of every placed factory there.
@@ -30,7 +33,20 @@ script.on_event(defines.events.on_tick, function(event)
   F.on_tick(event.tick)
   I.on_tick(event.tick, import_done)
 end)
-script.on_event(defines.events.on_research_finished, function(event) F.recompile_force(event.research.force) end)
+-- Research and Pyanodons TURD choices change how fast and how productive the machines in a plan are.
+local function research_changed(event)
+  local force = event.force or (event.research and event.research.force)
+  if not (force and force.valid) then return end
+  PT.refresh(force)
+  F.recompile_force(force)
+end
+script.on_event(defines.events.on_research_finished, research_changed)
+script.on_event(defines.events.on_research_reversed, research_changed)
+script.on_event(defines.events.on_technology_effects_reset, research_changed)
+-- A TURD choice is a click in Pyanodons' own window and raises no event: poll its published state.
+script.on_nth_tick(300, function()
+  for _, force in ipairs(PT.refresh_all()) do F.recompile_force(force) end
+end)
 
 ---------------------------------------------------------------------------------------------------
 -- Building and removing

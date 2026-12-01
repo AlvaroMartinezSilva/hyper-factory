@@ -161,3 +161,11 @@ The owner compared the windows with the original Super Factory and chose its mod
 - **Per-line modules** are recorded on compiled steps (`step.modules`) for display. No factory-level module slots: they would stack on top of the exact per-machine modules.
 - Compatibility: packed items and placed factories from older saves still work; their plans are added to the library on load. The remote `compress_area`/`place` keep working for tests.
 - Tests: `gui` (save a plan, bind, multiplier, insert from inventory, rename, new version and update, copy and delete, unbind, medium and large ports, mining) and `lines` (a plan by hand in the library, then bound) rewritten; `mining` adjusted.
+
+## 2026-12-01: 0.9.0, research and Pyanodons TURD in placed factories, robot delivery
+
+The owner asked for Super Factory's features working under Pyanodons, research included (ADR-010).
+- **Research reaches placed factories.** Plan lines keep their machine's own effects (`fx`) and the TURD effects inside them (`turd`); `C.effective` rebuilds speed, energy, pollution, productivity and quality effect for the force as it is now. `on_research_finished`, `on_research_reversed` and `on_technology_effects_reset` recompile the force's factories. Found on the way: `LuaEntity.productivity_bonus` excludes the recipe's researched bonus, so plans used to ignore recipe productivity research.
+- **Pyanodons TURD** (`scripts/pytech.lua`): module effects, recipe replacements and machine replacements are read from `fp-integration-pyalienlife`, stored per force and polled every 300 ticks, since a TURD choice raises no event.
+- **Robot delivery**: an item request proxy on the input port asks construction robots for missing equipment (`request_equipment` in `factory.lua`).
+- Tests: `research` (recipe productivity and mining productivity researched and reversed after placement, plus a native measurement: 37 crafts gave 48 gears with 30 %), `pyresearch` (a Py moondrop greenhouse with its module: a TURD upgrade chosen after placement doubles the native speed, 0.5 to 1.0, and the factory follows), `robots` (two assembling machines delivered by robots from a storage chest).

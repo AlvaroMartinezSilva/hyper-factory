@@ -193,14 +193,12 @@ function F.recompile_all()
   F.rebuild_buckets()
 end
 
--- Research can unlock a quality, which changes what quality modules can make.
+-- Research changes recipe and mining productivity and unlocks qualities; Pyanodons TURD choices change machine
+-- effects, recipes and machines. Plans are rebuilt for the force as it is now (C.effective); the running state,
+-- buffers and inventories stay.
 function F.recompile_force(force)
   for _, f in pairs(storage.factories or {}) do
-    if f.entity and f.entity.valid and f.entity.force == force and f.plan then
-      for _, s in ipairs(f.plan.steps) do
-        if s.quality_effect then compile(f) break end
-      end
-    end
+    if f.entity and f.entity.valid and f.entity.force == force and f.plan then compile(f) end
   end
 end
 
@@ -352,6 +350,40 @@ local function escrow_counts(f)
   return have
 end
 
+--- Construction robots bring missing equipment (like Super Factory's construction requests): an item request
+--- proxy on the input port asks for what the factory lacks. It is made again only when the plan or the target
+--- changes or the old request was fulfilled, so robots already on their way are not asked twice.
+local function request_equipment(f, inv_in, need)
+  local proxy = f.request_proxy
+  if #need == 0 or not (inv_in and f.input and f.input.valid) then
+    if proxy and proxy.valid then proxy.destroy() end
+    f.request_proxy, f.request_key = nil, nil
+    return
+  end
+  local key = tostring(f.target or 1) .. "|" .. serpent.line(f.plan_ref)
+  if proxy and proxy.valid and f.request_key == key then return end
+  if proxy and proxy.valid then proxy.destroy() end
+  table.sort(need, function(a, b) return C.key(a.name, a.quality) < C.key(b.name, b.quality) end)
+  local free = {}
+  for i = 1, #inv_in do if not inv_in[i].valid_for_read then free[#free + 1] = i - 1 end end
+  local plan, next_free = {}, 1
+  for _, c in ipairs(need) do
+    local item = prototypes.item[c.name]
+    local left, positions = c.count, {}
+    while item and left > 0 and free[next_free] do
+      local n = math.min(left, item.stack_size)
+      positions[#positions + 1] = { inventory = defines.inventory.chest, stack = free[next_free], count = n }
+      next_free, left = next_free + 1, left - n
+    end
+    if #positions > 0 then plan[#plan + 1] = { id = { name = c.name, quality = c.quality }, items = { in_inventory = positions } } end
+  end
+  if #plan == 0 then return end
+  local ok, made = pcall(f.input.surface.create_entity, { name = "item-request-proxy", position = f.input.position,
+    force = f.input.force, target = f.input, modules = plan })
+  f.request_proxy = ok and made or nil
+  f.request_key = f.request_proxy and key or nil
+end
+
 --- Move equipment between the ports and escrow so the factory owns `target` copies of its machines:
 --- missing ones are taken from the input port, surplus ones go to the output port (or the ground). The
 --- factory then runs at the largest multiplier its escrow pays for. Returns the missing items as text.
@@ -359,7 +391,7 @@ function F.sync_equipment(f, inv_in, inv_out)
   if not f.plan then return nil end
   local target = f.target or 1
   local per, have = per_copy(f), escrow_counts(f)
-  local missing, surplus = {}, {}
+  local missing, surplus, need = {}, {}, {}
   for k, n in pairs(per) do
     local want = n * target
     local h = have[k] or 0
@@ -371,8 +403,12 @@ function F.sync_equipment(f, inv_in, inv_out)
       h = want
     end
     have[k] = h
-    if h < want then missing[#missing + 1] = (want - h) .. "x [item=" .. name .. "]" end
+    if h < want then
+      missing[#missing + 1] = (want - h) .. "x [item=" .. name .. "]"
+      need[#need + 1] = { name = name, quality = quality, count = want - h }
+    end
   end
+  request_equipment(f, inv_in, need)
   -- Items in escrow that no copy of the plan uses (older saves) stay as they are.
   for k in pairs(have) do if not per[k] then have[k] = nil end end
   local escrow = {}
@@ -510,6 +546,7 @@ function F.unbind(id, player)
   local items = buffered_items(f)
   for _, c in ipairs(f.escrow or {}) do items[#items + 1] = c end
   f.escrow = {}
+  request_equipment(f, nil, {})
   f.plan, f.plan_ref, f.compiled, f.state, f.credit, f.fluid_stash, f.last, f.missing = nil, nil, nil, nil, nil, nil, nil, nil
   f.multiplier, f.target, f.paused = nil, nil, nil
   f.totals = { produced = {}, consumed = {} }
