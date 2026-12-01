@@ -302,7 +302,7 @@ function C.compile_entities(entities, force)
       elseif e.type == "beacon" then
         beacons[#beacons + 1] = e
         selected[e.unit_number] = true
-      elseif P.TYPES[e.type] then
+      elseif P.wanted(e) then
         powers[#powers + 1] = e
         selected[e.unit_number] = true
       end
@@ -543,8 +543,13 @@ function C.compile_entities(entities, force)
   for _, e in ipairs(powers) do
     local spec = { name = e.name, quality = qname(e.quality), count = 1 }
     local item, item_count = placing_item(e)
+    local fixed = e.type == "electric-energy-interface" and P.fixed_output(e.prototype, e.quality)
     if not item then
       fail(e, "cannot be placed from an item, so it cannot be returned")
+    elseif fixed and math.abs((e.power_production or 0) - fixed) > 1e-9 * fixed then
+      -- Another mod set this interface's output by script; the factory could not follow it.
+      fail(e, string.format("makes %.0f W instead of its fixed %.0f W (set by a script), so it cannot be simulated",
+        (e.power_production or 0) * 60, fixed * 60))
     else
       local proto = e.prototype
       if e.burner then

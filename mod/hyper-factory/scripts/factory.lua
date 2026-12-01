@@ -596,8 +596,10 @@ local function free_energy(surface, power, dt)
   end
   local total = 0
   for _, fr in ipairs(power.free) do
-    local ok, value = pcall(surface.get_property, fr.property)
-    if ok and type(value) == "number" and value > 0 then
+    local ok, value = pcall(surface.get_property, fr.property or "solar-power")
+    if fr.constant then
+      total = total + fr.per_tick * dt
+    elseif ok and type(value) == "number" and value > 0 then
       total = total + fr.per_tick * dt * solar.factor(value / (fr.default or 100), light, fr.at_day, fr.at_night)
     end
   end

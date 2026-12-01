@@ -20,6 +20,7 @@ SUITE = {
     "blueprint": ([py, "tests/run_ingame.py", "blueprint", "4400"], False),
     "power": ([py, "tests/run_ingame.py", "power", "3000"], False),
     "solar": ([py, "tests/run_ingame.py", "solar", "6000"], False),
+    "fixedgen": ([py, "tests/run_ingame.py", "fixedgen", "900"], False),
     "addpower": ([py, "tests/run_ingame.py", "addpower", "3000"], False),
     "pypower": ([py, "tests/run_ingame.py", "pypower", "3000"], True),
     "gui": ([py, "tests/run_ingame.py", "gui", "300"], False),

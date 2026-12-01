@@ -121,7 +121,7 @@ end
 
 local function compressible(e, force)
   return e.valid and e.force == force and (e.type == "assembling-machine" or e.type == "furnace" or e.type == "mining-drill"
-    or e.type == "beacon" or P.TYPES[e.type])
+    or e.type == "beacon" or P.wanted(e))
 end
 
 --- Compress entities for the remote interface (tests): validate, take everything into escrow, remove the originals.
@@ -265,6 +265,7 @@ script.on_event(defines.events.on_gui_click, G.on_click)
 script.on_event(defines.events.on_gui_confirmed, M.on_text)
 script.on_event(defines.events.on_gui_selection_state_changed, M.on_text)
 script.on_event(defines.events.on_gui_elem_changed, M.on_elem)
+script.on_event(defines.events.on_gui_checked_state_changed, M.on_checked)
 
 -- Click the building itself (as with a chest): open its input port, which shows the panel.
 local function open_building(player_index)
@@ -351,6 +352,9 @@ remote.add_interface("hyper-factory", {
   set_paused = function(id, paused) return F.set_paused(id, paused) end,
   gui_click = function(element, player_index, shift) G.on_click({ element = element, player_index = player_index, shift = shift }) end,
   gui_elem = function(element, player_index) M.on_elem({ element = element, player_index = player_index }) end,
+  -- The library form's check for power equipment: true or false, reason.
+  check_power = function(spec) local ok, err = P.check(spec) return ok ~= nil, err end,
+  gui_checked = function(element, player_index) M.on_checked({ element = element, player_index = player_index }) end,
   -- Output multiplier: run n copies of the plan's machines (taken from the input port). Returns true or false, reason.
   set_multiplier = function(id, n) return F.set_target(id, n) end,
   blueprint_tags = function(id) return F.blueprint_tags(id) end,

@@ -13,9 +13,13 @@
 
 local P = {}
 
-local TYPES = { ["solar-panel"] = true, ["accumulator"] = true, ["boiler"] = true, ["generator"] = true, ["burner-generator"] = true }
+-- Electric energy interfaces are accepted only as fixed generators (KS Power's wind turbine: 15 kW, no script):
+-- they make power, use none and take none from the grid. Other interfaces (this mod's own buildings, script-driven
+-- ones) are not power equipment and are left out of a selection.
+local TYPES = { ["solar-panel"] = true, ["accumulator"] = true, ["boiler"] = true, ["generator"] = true, ["burner-generator"] = true,
+                ["electric-energy-interface"] = true }
 P.TYPES = TYPES
-P.TYPE_LIST = { "solar-panel", "accumulator", "boiler", "generator", "burner-generator" }
+P.TYPE_LIST = { "solar-panel", "accumulator", "boiler", "generator", "burner-generator", "electric-energy-interface" }
 
 local function qn(q)
   if q == nil then return "normal" end
@@ -31,6 +35,28 @@ end
 local function call(proto, key, quality)
   local ok, v = pcall(function() return proto[key](quality) end)
   return ok and v or nil
+end
+
+--- J per tick a fixed-output electric energy interface makes, or nil, reason when it is not one.
+function P.fixed_output(proto, quality)
+  if proto.type ~= "electric-energy-interface" then return nil, proto.name .. " is not an electric energy interface" end
+  -- Values from the data stage (data-final-fixes.lua): the runtime API has no interface energy_production.
+  local md = prototypes.mod_data and prototypes.mod_data["hyper-factory-eei"]
+  local v = md and md.data[proto.name]
+  if not v then return nil, proto.name .. ": its output could not be read" end
+  if not (v.production > 0) then return nil, proto.name .. " makes no power by itself" end
+  if v.usage > 0 then return nil, proto.name .. " also uses power (not a plain generator)" end
+  if v.input > 0 then return nil, proto.name .. " also takes power from the grid (not a plain generator)" end
+  local made = v.production
+  if v.output and v.output < made then made = v.output end
+  return made
+end
+
+--- Whether a built entity is power equipment a factory can take (fixed-output interfaces only).
+function P.wanted(e)
+  if not TYPES[e.type] then return false end
+  if e.type ~= "electric-energy-interface" then return true end
+  return P.fixed_output(e.prototype, e.quality) ~= nil
 end
 
 --- The item that places an entity prototype, and how many of it. Nil when there is none.
@@ -66,6 +92,10 @@ function P.check(spec)
   if not TYPES[proto.type] then
     return nil, spec.name .. " is a " .. proto.type .. ", not power equipment the factory can simulate (supported: "
       .. table.concat(P.TYPE_LIST, ", ") .. ")"
+  end
+  if proto.type == "electric-energy-interface" then
+    local ok, why = P.fixed_output(proto, spec.quality)
+    if not ok then return nil, why end
   end
   if not P.place_item(spec.name) then return nil, spec.name .. " cannot be placed from an item, so it cannot be returned" end
   if not (type(spec.count) == "number" and spec.count >= 1) then return nil, "the count must be at least 1" end
@@ -154,6 +184,12 @@ function P.compile(list, ctx)
         default = (type(default) == "number" and default ~= 0) and default or 100,
         at_day = attr(proto, "solar_panel_performance_at_day") or 1, at_night = attr(proto, "solar_panel_performance_at_night") or 0,
       }
+      out.full_free = out.full_free + per_tick * spec.count
+
+    elseif t == "electric-energy-interface" then
+      -- A fixed generator: the same output day and night, whatever the surface (like the native entity).
+      local per_tick = P.fixed_output(proto, q)
+      out.free[#out.free + 1] = { name = spec.name, per_tick = per_tick * spec.count, constant = true }
       out.full_free = out.full_free + per_tick * spec.count
 
     elseif t == "accumulator" then

@@ -241,7 +241,7 @@ local function forms(parent, plan_id)
     elem_filters = { { filter = "type", type = { "assembling-machine", "furnace", "mining-drill" } }, { filter = "hidden", invert = true, mode = "and" } },
     tooltip = "Machine: crafting machine, furnace or mining drill" })
   form.add({ type = "choose-elem-button", name = "hf_line_recipe", elem_type = "recipe", enabled = false,
-    tooltip = "What the machine makes. Pick the machine first: only its recipes are listed." })
+    tooltip = "What the machine makes. Pick the machine first, then click a recipe in the list below it." })
   form.add({ type = "choose-elem-button", name = "hf_line_resource", elem_type = "entity", enabled = false,
     elem_filters = { { filter = "type", type = "resource" } }, tooltip = "Only for mining drills: the ore it mines" })
   form.add({ type = "textfield", name = "hf_line_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false,
@@ -263,7 +263,7 @@ local function forms(parent, plan_id)
     gen.add({ type = "label", caption = h }).style.font = "default-small"
   end
   gen.add({ type = "choose-elem-button", name = "hf_gen_entity", elem_type = "entity",
-    elem_filters = { { filter = "type", type = P.TYPE_LIST } }, tooltip = "Solar panel, wind turbine, accumulator, boiler, turbine or burner generator" })
+    elem_filters = { { filter = "type", type = P.TYPE_LIST }, { filter = "hidden", invert = true, mode = "and" } }, tooltip = "Solar panel, wind turbine, accumulator, boiler, turbine or burner generator" })
   gen.add({ type = "textfield", name = "hf_gen_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false,
     tooltip = "How many of it" }).style.width = 60
   gen.add({ type = "choose-elem-button", name = "hf_gen_fuel", elem_type = "signal", tooltip = "Fuel (boilers, burner generators, gas turbines)" })
@@ -473,6 +473,92 @@ local function keys(t)
   return out
 end
 
+-- Whether a recipe has one of a machine's crafting categories (Factorio 2.1: a recipe can have several).
+local function machine_makes(cats, rp)
+  for _, c in ipairs(keys(rp.categories)) do if cats[c] then return true end end
+  return false
+end
+
+-- Recipes a machine can make, as Factory Planner lists them: only researched ones unless `all`, never hidden ones,
+-- in the game's own order (group, subgroup, recipe).
+local function machine_recipes(proto, force, all)
+  local cats = {}
+  for _, c in ipairs(keys(proto.crafting_categories)) do cats[c] = true end
+  local out = {}
+  for _, r in pairs(force.recipes) do
+    local rp = r.prototype
+    if not rp.hidden and (all or r.enabled) and machine_makes(cats, rp) then out[#out + 1] = rp end
+  end
+  table.sort(out, function(a, b)
+    if a.group.order ~= b.group.order then return a.group.order < b.group.order end
+    if a.subgroup.order ~= b.subgroup.order then return a.subgroup.order < b.subgroup.order end
+    if a.order ~= b.order then return a.order < b.order end
+    return a.name < b.name
+  end)
+  return out
+end
+
+local PICK = "hf_recipe_pick"
+
+--- The recipe list under the line form, for the machine chosen in it.
+local function render_recipe_pick(form, player)
+  local parent = form.parent
+  local old = parent[PICK]
+  local head0 = old and old["hf_recipe_head"]
+  local all = head0 and head0["hf_recipe_all"] and head0["hf_recipe_all"].state or false
+  if old then old.destroy() end
+  local mname = form["hf_line_machine"].elem_value
+  local proto = mname and prototypes.entity[mname]
+  if not proto or proto.type == "mining-drill" then return end
+  local list = machine_recipes(proto, player.force, all)
+  local box = parent.add({ type = "flow", direction = "vertical", name = PICK, index = form.get_index_in_parent() + 1 })
+  local head = box.add({ type = "flow", direction = "horizontal", name = "hf_recipe_head" })
+  head.style.vertical_align = "center"
+  head.add({ type = "label", caption = string.format("Recipes for [entity=%s] (%d): click one", mname, #list) }).style.font = "default-small"
+  head.add({ type = "checkbox", name = "hf_recipe_all", state = all, caption = "Show not researched",
+    tooltip = "Also list recipes your force has not researched yet" })
+  if #list == 0 then
+    box.add({ type = "label", caption = all and "This machine makes no recipes." or "No researched recipe for this machine yet." }).style.font_color = MUTED
+    return
+  end
+  local frame = box.add({ type = "frame", style = "inside_deep_frame" })
+  local sc = frame.add({ type = "scroll-pane", style = "naked_scroll_pane" })
+  sc.style.maximal_height = 200
+  sc.style.width = 500
+  local grid = sc.add({ type = "table", column_count = 12, name = "hf_recipe_grid" })
+  local chosen = form["hf_line_recipe"].elem_value
+  for i, rp in ipairs(list) do
+    local researched = player.force.recipes[rp.name].enabled
+    local b = grid.add({ type = "sprite-button", name = "hf_pick_recipe__" .. i, sprite = "recipe/" .. rp.name,
+      tags = { recipe = rp.name }, elem_tooltip = { type = "recipe", name = rp.name },
+      style = rp.name == chosen and "yellow_slot_button" or (researched and "slot_button" or "red_slot_button") })
+    b.toggled = false
+  end
+end
+
+--- A click in the recipe list: the recipe goes into the form. Returns true when it was one.
+function M.on_pick(event)
+  local el = event.element
+  if not (el and el.valid) then return false end
+  local name = el.name:gsub("__%d+$", "")
+  if name ~= "hf_pick_recipe" then return false end
+  local box = el.parent.parent.parent.parent   -- grid < scroll < frame < pick box
+  local form = box.parent["hf_line_form"]
+  if not form then return true end
+  form["hf_line_recipe"].elem_value = el.tags.recipe
+  render_recipe_pick(form, game.get_player(event.player_index))
+  return true
+end
+
+--- The "Show not researched" box. Returns true when it was it.
+function M.on_checked(event)
+  local el = event.element
+  if not (el and el.valid and el.name == "hf_recipe_all") then return false end
+  local form = el.parent.parent.parent["hf_line_form"]
+  if form then render_recipe_pick(form, game.get_player(event.player_index)) end
+  return true
+end
+
 --- A machine picked in the line form: switch on only the fields it uses, and list only its recipes and fuels.
 --- Returns true when the element belonged to this window.
 function M.on_elem(event)
@@ -482,18 +568,17 @@ function M.on_elem(event)
   local recipe, resource, fuel = form["hf_line_recipe"], form["hf_line_resource"], form["hf_line_fuel"]
   local proto = el.elem_value and prototypes.entity[el.elem_value]
   local drill = proto and proto.type == "mining-drill"
-  recipe.enabled = proto ~= nil and not drill
+  recipe.enabled = false   -- chosen from the list of researched recipes under the form
   resource.enabled = drill or false
-  if not recipe.enabled then recipe.elem_value = nil end
+  if drill or not proto then recipe.elem_value = nil end
   if not resource.enabled then resource.elem_value = nil end
-  if recipe.enabled then
-    local filters = {}
-    for _, c in ipairs(keys(proto.crafting_categories)) do filters[#filters + 1] = { filter = "category", category = c, mode = "or" } end
-    if #filters > 0 then
-      filters[#filters + 1] = { filter = "hidden", invert = true, mode = "and" }
-      pcall(function() recipe.elem_filters = filters end)
-    end
+  if proto and not drill and recipe.elem_value then
+    -- Keep the recipe only if the new machine can make it.
+    local cats = {}
+    for _, c in ipairs(keys(proto.crafting_categories)) do cats[c] = true end
+    if not machine_makes(cats, prototypes.recipe[recipe.elem_value]) then recipe.elem_value = nil end
   end
+  render_recipe_pick(form, game.get_player(event.player_index))
   local burner = proto and proto.burner_prototype
   fuel.enabled = burner ~= nil
   if not burner then

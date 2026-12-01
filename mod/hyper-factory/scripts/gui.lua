@@ -467,7 +467,7 @@ function G.on_click(event)
     G.open(player, id)
     return
   end
-  if M.on_click(event) then return end
+  if M.on_pick(event) or M.on_click(event) then return end
   storage.ui_pick = storage.ui_pick or {}
   if name == "hyper_factory_close" then
     G.close(player)

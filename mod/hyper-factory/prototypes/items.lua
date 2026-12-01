@@ -44,13 +44,13 @@ data:extend({
       border_color = { r = 0.3, g = 0.8, b = 1 },
       cursor_box_type = "entity",
       mode = { "same-force", "any-entity" },
-      entity_type_filters = { "assembling-machine", "furnace", "mining-drill", "beacon", "solar-panel", "accumulator", "boiler", "generator", "burner-generator" },
+      entity_type_filters = { "assembling-machine", "furnace", "mining-drill", "beacon", "solar-panel", "accumulator", "boiler", "generator", "burner-generator", "electric-energy-interface" },
     },
     alt_select = {
       border_color = { r = 1, g = 0.8, b = 0.3 },
       cursor_box_type = "entity",
       mode = { "same-force", "any-entity" },
-      entity_type_filters = { "assembling-machine", "furnace", "mining-drill", "beacon", "solar-panel", "accumulator", "boiler", "generator", "burner-generator" },
+      entity_type_filters = { "assembling-machine", "furnace", "mining-drill", "beacon", "solar-panel", "accumulator", "boiler", "generator", "burner-generator", "electric-energy-interface" },
     },
   },
   {

@@ -71,11 +71,25 @@ script.on_event(defines.events.on_tick, function(e)
     check(has_text(o, "1. Machine") and has_text(o, "A line is a group of identical machines"), "the form explains itself")
     form["hf_line_machine"].elem_value = "assembling-machine-1"
     remote.call(HF, "gui_elem", form["hf_line_machine"], player.index)
-    check(form["hf_line_recipe"].enabled and not form["hf_line_resource"].enabled and not form["hf_line_fuel"].enabled,
-      "an assembler: recipe only")
-    local cats = {}
-    for _, f in ipairs(form["hf_line_recipe"].elem_filters or {}) do if f.filter == "category" then cats[f.category] = true end end
-    check(cats["crafting"] and not cats["smelting"], "only the assembler's recipes are listed: " .. serpent.line(form["hf_line_recipe"].elem_filters))
+    check(not form["hf_line_resource"].enabled and not form["hf_line_fuel"].enabled, "an assembler: no ore, no fuel")
+    -- Recipes are picked from a list of the assembler's researched recipes, like Factory Planner.
+    local function listed()
+      local out = {}
+      for _, b in ipairs(find_all(overview(player), "hf_pick_recipe")) do out[b.tags.recipe] = b end
+      return out
+    end
+    local l = listed()
+    check(l["iron-gear-wheel"], "researched gear recipe is listed")
+    check(not l["engine-unit"], "engine unit (not researched) is not listed")
+    check(not l["iron-plate"], "smelting is not an assembler recipe")
+    check(not game.forces.player.recipes["engine-unit"].enabled, "engine unit really is not researched")
+    local all = find(overview(player), "hf_recipe_all")
+    all.state = true
+    remote.call(HF, "gui_checked", all, player.index)
+    check(listed()["engine-unit"], "'Show not researched' lists engine unit")
+    click(player, listed()["iron-gear-wheel"])
+    check(find(overview(player), "hf_line_recipe").elem_value == "iron-gear-wheel", "clicking a listed recipe puts it in the form")
+    say("recipe list ok")
     form["hf_line_machine"].elem_value = "burner-mining-drill"
     remote.call(HF, "gui_elem", form["hf_line_machine"], player.index)
     check(not form["hf_line_recipe"].enabled and form["hf_line_resource"].enabled and form["hf_line_fuel"].enabled,
