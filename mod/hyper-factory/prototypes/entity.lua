@@ -69,6 +69,11 @@ local function port(name, tint)
   p.max_health = 1000
   p.icons = { { icon = "__base__/graphics/icons/linked-chest-icon.png", icon_size = 64, tint = tint } }
   p.icon = nil
+  -- Circuit wires: like a chest, a port sends its contents (shared by all ports on that side) as signals.
+  local steel = data.raw.container["steel-chest"]
+  p.circuit_wire_max_distance = steel.circuit_wire_max_distance or 9
+  p.circuit_connector = p.circuit_connector or table.deepcopy(steel.circuit_connector)
+  p.draw_circuit_wires = true
   if p.picture and p.picture.layers then
     for _, l in pairs(p.picture.layers) do if not l.draw_as_shadow then l.tint = tint end end
   end

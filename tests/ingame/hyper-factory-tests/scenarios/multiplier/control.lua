@@ -3,7 +3,8 @@
 --   2. set x3 without the machines: keeps running at x1 and says what it needs;
 --   3. the two machines arrive in the input port: runs at x3, three times the rate and power;
 --   4. set x2: the surplus machine comes out of the output port, runs at x2;
---   5. blueprint tags ask for two copies of the machines; invalid multipliers are refused.
+--   5. blueprint tags ask for two copies of the machines; invalid multipliers are refused;
+--   6. circuit wires: the input and output ports send their contents to a wired combinator.
 local HF = "hyper-factory"
 local function say(msg) log("HYPER_TEST " .. msg) end
 local function check(c, msg) if not c then error("ASSERT " .. msg, 2) end end
@@ -29,6 +30,15 @@ script.on_init(function()
   storage.output = i.output.get_inventory(defines.inventory.chest)
   storage.power1 = i.max_power
   check(i.multiplier == 1 and i.target == 1, "starts at x1")
+  -- 6. Wire each item port to a constant combinator so their circuit networks exist.
+  storage.nets = {}
+  for name, port in pairs({ input = i.input, output = i.output }) do
+    local cc = assert(s.create_entity({ name = "constant-combinator", position = { port.position.x, port.position.y - 3 }, force = "player" }))
+    local a = port.get_wire_connector(defines.wire_connector_id.circuit_red, true)
+    local b = cc.get_wire_connector(defines.wire_connector_id.circuit_red, true)
+    check(a.connect_to(b, false), name .. " port takes a red wire")
+    storage.nets[name] = port
+  end
 end)
 
 local marks = {}
@@ -38,6 +48,19 @@ script.on_event(defines.events.on_tick, function(e)
   if storage.input.get_item_count("iron-plate") < 200 then storage.input.insert({ name = "iron-plate", count = 400 }) end
   storage.output.remove({ name = "iron-gear-wheel", count = 1000 })
   local t = e.tick
+  if t == 60 then
+    local net = storage.nets.input.get_circuit_network(defines.wire_connector_id.circuit_red)
+    local plates = net and net.get_signal({ type = "item", name = "iron-plate" }) or 0
+    say("RESULT circuit input iron-plate=" .. plates .. " (port holds " .. storage.input.get_item_count("iron-plate") .. ")")
+    check(plates > 0, "input port sends its contents")
+    storage.output.insert({ name = "copper-plate", count = 7 })
+  elseif t == 62 then
+    local net = storage.nets.output.get_circuit_network(defines.wire_connector_id.circuit_red)
+    local copper = net and net.get_signal({ type = "item", name = "copper-plate" }) or 0
+    say("RESULT circuit output copper-plate=" .. copper)
+    check(copper == 7, "output port sends its contents")
+    storage.output.remove({ name = "copper-plate", count = 7 })
+  end
   if t == 120 then marks.a = gears()
   elseif t == 120 + WINDOW then
     marks.r1 = gears() - marks.a
