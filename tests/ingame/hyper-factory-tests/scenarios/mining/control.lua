@@ -72,7 +72,7 @@ script.on_event(defines.events.on_tick, function(e)
     local mg = player.gui.screen["hyper_factory_management"]
     check(mg, "the management center opened")
     local function find(el, name)
-      if el.name == name then return el end
+      if el.name:gsub("__%d+$", "") == name then return el end
       for _, c in pairs(el.children) do local r = find(c, name) if r then return r end end
     end
     local toggle = find(mg, "hyper_factory_mg_toggle")

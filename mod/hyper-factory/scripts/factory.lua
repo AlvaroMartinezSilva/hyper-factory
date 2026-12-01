@@ -5,8 +5,19 @@ local engine = require("scripts.engine")
 local C = require("scripts.compiler")
 local solar = require("scripts.solar")
 local P = require("scripts.power")   -- every require must run while control.lua loads, never later
+local L = require("scripts.library")
+local SIZES = require("scripts.sizes")
 
 local F = {}
+
+-- Building entity name -> size entry (scripts/sizes.lua).
+F.BUILDINGS = {}
+for _, s in ipairs(SIZES) do F.BUILDINGS[s.name] = s end
+function F.is_building(entity) return entity and entity.valid and F.BUILDINGS[entity.name] ~= nil end
+local function size_of(f)
+  return (f.entity and f.entity.valid and F.BUILDINGS[f.entity.name]) or SIZES[1]
+end
+F.size_of = size_of
 
 -- Item ports come in two prototypes each, only for the arrow they are drawn with: INPUT/OUTPUT point east (west-edge
 -- inputs, east-edge outputs), the "_S" ones point south (north-edge inputs, south-edge outputs).
@@ -17,35 +28,64 @@ local FLUID_IN, FLUID_OUT = "hyper-factory-fluid-input", "hyper-factory-fluid-ou
 local D = defines.direction
 -- Edge tiles of the 5x5 factory: inputs on the west and north edges, outputs on the east and south edges.
 -- Fluid ports take tiles in this order (with the side their pipe opens to); item ports take the rest.
+-- (Kept as they were before 0.8 so placed small factories keep their ports.)
 local FLUID_IN_TILES = { { -2, 0, D.west }, { 0, -2, D.north }, { -2, -2, D.west }, { -2, 2, D.west }, { -1, -2, D.north }, { 1, -2, D.north } }
 local FLUID_OUT_TILES = { { 2, 0, D.east }, { 0, 2, D.south }, { 2, 2, D.east }, { 2, -2, D.east }, { 1, 2, D.south }, { -1, 2, D.south } }
--- Heat port (factories with heat machines): one input edge tile no fluid port uses.
+-- Heat port (factories with heat machines): one input edge tile no fluid port uses, (-h, -1) on every size.
 local HEAT_IN = "hyper-factory-heat-input"
-local HEAT_TILE = { -2, -1 }
 
-local function layout(compiled)
+-- Fluid tiles of a bigger building (n tiles a side): from the middle of the west and north edges outwards, taking
+-- turns; outputs mirror them on the east and south edges. Pure function of n.
+local tiles_cache = {}
+local function fluid_tiles(n)
+  if n == 5 then return FLUID_IN_TILES, FLUID_OUT_TILES end
+  if tiles_cache[n] then return tiles_cache[n][1], tiles_cache[n][2] end
+  local h = (n - 1) / 2
+  local west, north = {}, {}
+  for k = 0, h do
+    for _, y in ipairs(k == 0 and { 0 } or { -k, k }) do
+      if y ~= -1 then west[#west + 1] = { -h, y, D.west } end
+    end
+    if k <= h - 1 then
+      for _, x in ipairs(k == 0 and { 0 } or { -k, k }) do north[#north + 1] = { x, -h, D.north } end
+    end
+  end
+  local fin, fout = {}, {}
+  for i = 1, math.max(#west, #north) do
+    if west[i] then fin[#fin + 1] = west[i] end
+    if north[i] then fin[#fin + 1] = north[i] end
+  end
+  for i, t in ipairs(fin) do fout[i] = { -t[1], -t[2], t[3] == D.west and D.east or D.south } end
+  tiles_cache[n] = { fin, fout }
+  return fin, fout
+end
+
+local function layout(compiled, n)
+  n = n or 5
+  local h = (n - 1) / 2
+  local in_tiles, out_tiles = fluid_tiles(n)
   local fin = compiled and compiled.fluids_in or {}
   local fout = compiled and compiled.fluids_out or {}
   local taken, ports = {}, {}
   if compiled and compiled.heat_min then
-    ports[#ports + 1] = { HEAT_IN, HEAT_TILE[1], HEAT_TILE[2], D.north }
-    taken[HEAT_TILE[1] .. "," .. HEAT_TILE[2]] = true
+    ports[#ports + 1] = { HEAT_IN, -h, -1, D.north }
+    taken[-h .. "," .. -1] = true
   end
   for i, k in ipairs(fin) do
-    local tile = FLUID_IN_TILES[i]
+    local tile = in_tiles[i]
     ports[#ports + 1] = { FLUID_IN, tile[1], tile[2], tile[3], k }
     taken[tile[1] .. "," .. tile[2]] = true
   end
   for i, k in ipairs(fout) do
-    local tile = FLUID_OUT_TILES[i]
+    local tile = out_tiles[i]
     ports[#ports + 1] = { FLUID_OUT, tile[1], tile[2], tile[3], k }
     taken[tile[1] .. "," .. tile[2]] = true
   end
   local function item(name, x, y) if not taken[x .. "," .. y] then ports[#ports + 1] = { name, x, y } end end
-  for y = -2, 2 do item(INPUT, -2, y) end
-  for x = -1, 1 do item(INPUT_S, x, -2) end
-  for y = -2, 2 do item(OUTPUT, 2, y) end
-  for x = -1, 1 do item(OUTPUT_S, x, 2) end
+  for y = -h, h do item(INPUT, -h, y) end
+  for x = -h + 1, h - 1 do item(INPUT_S, x, -h) end
+  for y = -h, h do item(OUTPUT, h, y) end
+  for x = -h + 1, h - 1 do item(OUTPUT_S, x, h) end
   return ports
 end
 
@@ -125,6 +165,12 @@ local function compile(f)
     f.status = "invalid: " .. err
     return
   end
+  local fits, why = L.fits(compiled, size_of(f))
+  if not fits then
+    f.compiled = nil
+    f.status = "invalid: " .. why
+    return
+  end
   if f.fluid_layout and f.fluid_layout ~= fluid_layout_key(compiled) then
     f.compiled = nil
     f.status = "invalid: fluids changed after a mod update; unpack and compress again"
@@ -190,7 +236,7 @@ end
 -- Change the ports of a running factory to the layout its (changed) plan needs. New ports are made first and
 -- the unwanted ones removed afterwards, so the linked item inventory never loses its last port.
 local function relayout(f)
-  if not f.compiled then return end
+  if f.plan and not f.compiled then return end   -- an invalid plan keeps the ports it has
   f.in_link = f.in_link or (f.input and f.input.valid and f.input.link_id)
   f.out_link = f.out_link or (f.output and f.output.valid and f.output.link_id)
   local pos = f.entity.position
@@ -204,7 +250,7 @@ local function relayout(f)
       have[sig(port.name, port.position.x - pos.x, port.position.y - pos.y, key)] = port
     end
   end
-  local want, wanted = layout(f.compiled), {}
+  local want, wanted = layout(f.compiled, size_of(f).size), {}
   for _, p in ipairs(want) do wanted[sig(p[1], p[2], p[3], p[5])] = p end
   -- Mapping tables are rebuilt from the ports that stay.
   local keep = {}
@@ -228,7 +274,7 @@ local function relayout(f)
   for s, port in pairs(have) do
     if not keep[s] then storage.port_owner[port.unit_number] = nil; port.destroy() end
   end
-  f.fluid_layout = fluid_layout_key(f.compiled)
+  f.fluid_layout = f.compiled and fluid_layout_key(f.compiled) or nil
 end
 
 --- Register a newly built factory entity. `data` is the item tag table or nil (unconfigured frame).
@@ -240,6 +286,7 @@ function F.on_built(entity, data)
   storage.next_link_id = storage.next_link_id + 1
   local out_link = storage.next_link_id
   local f = { entity = entity, ports = {}, fluid_in = {}, fluid_out = {}, totals = { produced = {}, consumed = {} } }
+  if not f.plan then f.status = "unconfigured" end
   if data and data.plan then
     f.plan = data.plan
     f.state = data.state
@@ -250,7 +297,10 @@ function F.on_built(entity, data)
   -- The plan decides the port layout: one fluid port per fluid, item ports on the remaining edge tiles.
   if f.compiled then f.fluid_layout = fluid_layout_key(f.compiled) end
   f.in_link, f.out_link = in_link, out_link
-  for _, p in ipairs(layout(f.compiled)) do make_port(f, p) end
+  for _, p in ipairs(layout(f.compiled, size_of(f).size)) do make_port(f, p) end
+  -- A plan from a blueprint (or a packed factory from an older save) is kept in the library, so it can be found
+  -- and bound again.
+  if f.plan then f.plan_ref = F.library_ref(f, data.plan_name, data.plan_ref) end
   -- Items that were inside the original machines go to the input port; overflow waits as pending output.
   if data and data.contents then
     local inv = inventories(f)
@@ -372,6 +422,129 @@ function F.set_target(id, n)
   local inv_in, inv_out = inventories(f)
   F.sync_equipment(f, inv_in, inv_out)
   return true
+end
+
+--- The library entry of a factory's plan ({ id, n }), adding the plan to its force's library when it is not there.
+function F.library_ref(f, name, ref)
+  local force = f.entity.force
+  local id, n = L.find(force, f.plan, ref or f.plan_ref)
+  if id then return { id = id, n = n } end
+  return { id = L.add(force, name or L.default_name(f.plan, force), f.plan, "blueprint"), n = 1 }
+end
+
+-- Put items in a player's inventory (when given), else the output port, else on the ground next to the factory.
+local function hand_out(f, items, inv_out, player)
+  local main = player and player.valid and player.get_main_inventory() or nil
+  for _, c in ipairs(items) do
+    local left = c.count
+    if left > 0 and main then left = left - main.insert({ name = c.name, quality = c.quality, count = left }) end
+    if left > 0 and inv_out then left = left - inv_out.insert({ name = c.name, quality = c.quality, count = left }) end
+    if left > 0 and f.entity and f.entity.valid then
+      f.entity.surface.spill_item_stack({ position = f.entity.position, stack = { name = c.name, quality = c.quality, count = left },
+        enable_looted = true, force = f.entity.force, allow_belts = false })
+    end
+  end
+end
+
+-- Whole items the factory buffers inside (pool and pending output). Fluids and heat are not items and are lost,
+-- like fluid left in a mined machine.
+local function buffered_items(f)
+  local items = {}
+  if f.state then
+    for _, t in ipairs({ f.state.pool or {}, f.state.pending or {} }) do
+      for k, n in pairs(t) do
+        local whole = math.floor(n + 1e-9)
+        if k ~= C.HEAT and not C.is_fluid(k) and whole > 0 then
+          local name, quality = C.split(k)
+          items[#items + 1] = { name = name, quality = quality, count = whole }
+        end
+      end
+    end
+  end
+  return items
+end
+
+--- Bind a plan to a building. On a building that already runs a plan, buffered items go to the output port, and the
+-- machines the new plan does not use too; the ones it uses stay in escrow. `ref` is the plan's library entry
+-- ({ id, n }) or nil. Returns true, or false and a reason.
+function F.bind(id, plan, ref, player)
+  local f = storage.factories[id]
+  if not (f and f.entity and f.entity.valid) then return false, "no factory" end
+  if not plan or L.empty(plan) then return false, "the plan has no lines" end
+  local compiled, err = C.build(plan, 60, 4, 0, f.entity.force)
+  if not compiled then return false, err end
+  local fits, why = L.fits(compiled, size_of(f))
+  if not fits then return false, why end
+  local inv_in, inv_out = inventories(f)
+  local old = f.escrow or {}
+  if f.plan then hand_out(f, buffered_items(f), inv_out, nil) end
+  f.plan = C.copy(plan)
+  f.plan.contents = {}
+  f.plan_ref = ref
+  f.state, f.credit, f.fluid_stash, f.last, f.missing, f.paused = nil, nil, nil, nil, nil, nil
+  f.totals = { produced = {}, consumed = {} }
+  f.target = f.target or 1
+  f.multiplier = 0
+  f.status = "starting"
+  f.fluid_layout = nil
+  compile(f)
+  if not f.compiled then return false, f.status end
+  relayout(f)
+  inv_in, inv_out = inventories(f)
+  local per, keep, back = per_copy(f), {}, {}
+  for _, c in ipairs(old) do
+    if per[C.key(c.name, c.quality)] then keep[#keep + 1] = c else back[#back + 1] = c end
+  end
+  f.escrow = keep
+  hand_out(f, back, inv_out, player)
+  F.take_equipment(id, player)
+  F.sync_equipment(f, inv_in, inv_out)
+  return true
+end
+
+--- Unbind: the building becomes empty. Its machines, modules and buffered items go to the player (when given), else
+-- the output port, else the ground. Buffered fluids are lost. Returns true, or false and a reason.
+function F.unbind(id, player)
+  local f = storage.factories[id]
+  if not (f and f.plan) then return false, "no plan" end
+  local _, inv_out = inventories(f)
+  local items = buffered_items(f)
+  for _, c in ipairs(f.escrow or {}) do items[#items + 1] = c end
+  f.escrow = {}
+  f.plan, f.plan_ref, f.compiled, f.state, f.credit, f.fluid_stash, f.last, f.missing = nil, nil, nil, nil, nil, nil, nil, nil
+  f.multiplier, f.target, f.paused = nil, nil, nil
+  f.totals = { produced = {}, consumed = {} }
+  f.status = "unconfigured"
+  f.fluid_layout = nil
+  relayout(f)
+  _, inv_out = inventories(f)
+  hand_out(f, items, inv_out, player)
+  return true
+end
+
+--- Move what a player carries of the machines, modules and beacons the factory still lacks into its input port.
+-- Returns the number of items moved.
+function F.take_equipment(id, player)
+  local f = storage.factories[id]
+  if not (f and f.plan and player and player.valid) then return 0 end
+  local main = player.get_main_inventory()
+  local inv_in = inventories(f)
+  if not (main and inv_in) then return 0 end
+  local per, have = per_copy(f), escrow_counts(f)
+  local moved = 0
+  for k, n in pairs(per) do
+    local name, quality = C.split(k)
+    local want = n * (f.target or 1) - (have[k] or 0) - inv_in.get_item_count({ name = name, quality = quality })
+    local take = math.min(want, main.get_item_count({ name = name, quality = quality }))
+    if take > 0 then
+      local removed = main.remove({ name = name, quality = quality, count = take })
+      local put = inv_in.insert({ name = name, quality = quality, count = removed })
+      if put < removed then main.insert({ name = name, quality = quality, count = removed - put }) end
+      moved = moved + put
+    end
+  end
+  F.sync_equipment(f, inventories(f))
+  return moved
 end
 
 --- Joules the factory's free sources (solar panels, wind turbines) delivered during the last `dt` ticks on its
@@ -543,7 +716,8 @@ function F.update(id, dt)
   else f.status = "waiting for input" end
   if warning and not next(r.crafts) then f.status = "wrong temperature: " .. warning end
   f.last = { energy = r.energy, energy_grid = r.energy_grid, generated = r.generated, free = free, free_used = r.free_used,
-             reserve_used = r.reserve_used, energy_lost = r.energy_lost, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts }
+             reserve_used = r.reserve_used, energy_lost = r.energy_lost, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts,
+             produced = r.produced }
 end
 
 function F.on_tick(tick)
@@ -620,29 +794,18 @@ function F.forget(id)
   bucket_remove(id)
 end
 
---- Mined by a player or robot: the factory goes back into one item that keeps plan, escrow and state.
--- Port contents are real items and go to the miner's buffer (or the ground).
+--- Mined by a player or robot: the building comes back empty. Its plan stays in the library; its machines, modules,
+-- buffered items and port contents go to the miner's buffer (or the ground). Buffered fluids are lost.
 function F.on_mined(entity, buffer)
   local id = entity.unit_number
   local f = storage.factories[id]
   if not f then return end
+  if f.plan then f.plan_ref = F.library_ref(f) end
   local items = port_items(f)
+  for _, c in ipairs(owned_items(f)) do items[#items + 1] = c end
   local inv_in, inv_out = inventories(f)
   if inv_in then inv_in.clear() end
   if inv_out then inv_out.clear() end
-  if buffer then
-    for i = 1, #buffer do
-      local stack = buffer[i]
-      if stack.valid_for_read and stack.name == "hyper-factory" then
-        if f.plan then
-          stack.tags = { plan = f.plan, state = f.state, escrow = f.escrow or {}, totals = f.totals,
-                         target = f.target, multiplier = f.multiplier, paused = f.paused }
-          pcall(function() stack.custom_description = F.describe(f) end)
-        end
-        break
-      end
-    end
-  end
   give(items, buffer, entity.surface, entity.position, entity.force)
   F.forget(id)
 end
@@ -655,7 +818,7 @@ function F.unpack(id, player)
   local surface, position, force = e.surface, e.position, e.force
   local items = owned_items(f)
   for _, c in ipairs(port_items(f)) do items[#items + 1] = c end
-  items[#items + 1] = { name = "hyper-factory", quality = "normal", count = 1 }
+  items[#items + 1] = { name = e.name, quality = "normal", count = 1 }
   local target = player and player.valid and player.get_main_inventory() or nil
   F.forget(id)
   e.destroy({ raise_destroy = true })
@@ -672,7 +835,8 @@ function F.blueprint_tags(id)
   for _, c in ipairs(f.plan.escrow or {}) do needs[#needs + 1] = { name = c.name, quality = c.quality, count = c.count * n } end
   local plan = {}
   for k, v in pairs(f.plan) do if k ~= "contents" then plan[k] = v end end
-  return { plan = plan, needs = needs, target = n }
+  local entry = f.plan_ref and L.get(f.entity.force, f.plan_ref.id)
+  return { plan = plan, needs = needs, target = n, plan_ref = f.plan_ref, plan_name = entry and entry.name or nil }
 end
 
 function F.describe(f)
@@ -831,7 +995,7 @@ function F.list(force)
     local e = f.entity
     if e and e.valid and e.force == force then
       list[#list + 1] = { id = id, entity = e, paused = f.paused, status = f.status, plan = f.plan, target = f.target or 1,
-                          multiplier = f.multiplier, compiled = f.compiled }
+                          multiplier = f.multiplier, compiled = f.compiled, plan_ref = f.plan_ref, size = size_of(f), last = f.last }
     end
   end
   table.sort(list, function(a, b) return a.id < b.id end)
@@ -840,7 +1004,7 @@ end
 
 function F.owner_of(entity)
   if not (entity and entity.valid) or not storage.factories then return nil end
-  if entity.name == "hyper-factory" then return entity.unit_number end
+  if F.BUILDINGS[entity.name] then return entity.unit_number end
   return storage.port_owner[entity.unit_number]
 end
 

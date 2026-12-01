@@ -11,8 +11,4 @@ data:extend({
     type = "double-setting", name = "hyper-factory-energy-surcharge", setting_type = "runtime-global",
     default_value = 10, minimum_value = 0, maximum_value = 1000, order = "c",
   },
-  {
-    type = "bool-setting", name = "hyper-factory-require-frame", setting_type = "runtime-global",
-    default_value = true, order = "d",
-  },
 })

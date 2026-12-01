@@ -1,10 +1,12 @@
--- The factory window, laid out like the original Super Factory information panel: a centred window with a title
--- bar, a status card (pause, multiplier), progress and power cards, filter tabs (All, Products, Ingredients,
--- Equipment, Lines, Power), item tables with icons, and a footer with the port inventories and Unpack.
+-- The building window, laid out like the original Super Factory one. An empty building shows the plans of the
+-- library that fit it and a Bind button. A bound one shows its plan (change, update to a newer version, unbind), a
+-- status card (pause, multiplier), copies-running and live-power cards, filter tabs (All, Products, Ingredients,
+-- Equipment, Power), item tables with icons, and a footer with the port inventories.
 local C = require("scripts.compiler")
 local F = require("scripts.factory")
 local P = require("scripts.power")
 local M = require("scripts.management")
+local L = require("scripts.library")
 
 local G = {}
 local NAME = "hyper_factory_panel"
@@ -12,7 +14,7 @@ local BACK = "hyper_factory_back"
 local WIDTH = 580
 local TABS = {
   { "overview", "All" }, { "products", "Products" }, { "ingredients", "Ingredients" },
-  { "equipment", "Equipment" }, { "lines", "Lines" }, { "power", "Power" },
+  { "equipment", "Equipment" }, { "power", "Power" },
 }
 local MUTED = { r = 0.76, g = 0.76, b = 0.72 }
 local OK = { r = 0.55, g = 0.92, b = 0.55 }
@@ -39,8 +41,7 @@ local function current_tab(player, f)
   local tab = storage.ui_tab[player.index]
   local valid = false
   for _, t in ipairs(TABS) do if t[1] == tab then valid = true end end
-  if not valid then tab = f.plan and "overview" or "lines" end
-  if not f.plan then tab = "lines" end
+  if not valid then tab = "overview" end
   return tab
 end
 
@@ -57,27 +58,11 @@ local function describe_key(key)
     p and p.localised_name or name
 end
 
--- Net flow of the whole plan per minute: what leaves the factory (products) and what it must be fed (ingredients).
+-- Net flow of the running plan per minute (all copies), with what the factory holds inside.
 local function net_flows(f)
-  local prod, cons = {}, {}
-  for _, st in ipairs(f.compiled.steps) do
-    for _, p in ipairs(st.products) do prod[p.key] = (prod[p.key] or 0) + st.rate * 3600 * p.expected end
-    for _, i in ipairs(st.ingredients) do cons[i.key] = (cons[i.key] or 0) + st.rate * 3600 * i.amount end
-  end
-  local products, ingredients = {}, {}
-  local keys = {}
-  for k in pairs(prod) do keys[k] = true end
-  for k in pairs(cons) do keys[k] = true end
-  for k in pairs(keys) do
-    if k ~= C.HEAT then
-      local net = (prod[k] or 0) - (cons[k] or 0)
-      local stock = (f.state.pool[k] or 0)
-      if net > 1e-6 then products[#products + 1] = { key = k, rate = net, stock = stock, pending = f.state.pending[k] or 0 }
-      elseif net < -1e-6 then ingredients[#ingredients + 1] = { key = k, rate = -net, stock = stock } end
-    end
-  end
-  table.sort(products, function(a, b) return a.key < b.key end)
-  table.sort(ingredients, function(a, b) return a.key < b.key end)
+  local products, ingredients = L.flows(f.compiled)
+  for _, r in ipairs(products) do r.stock = f.state.pool[r.key] or 0; r.pending = f.state.pending[r.key] or 0 end
+  for _, r in ipairs(ingredients) do r.stock = f.state.pool[r.key] or 0 end
   return products, ingredients
 end
 
@@ -159,18 +144,20 @@ local function equipment_section(body, f)
     number_cell(t, compact(r.need))
     number_cell(t, compact(r.have), r.have < r.need and WARN or nil)
   end
+  local h = body.add({ type = "label", caption = "Lines: machines and modules (per copy)", style = "caption_label" })
+  h.style.top_margin = 8
+  for _, s in ipairs(f.plan.steps) do
+    local l = body.add({ type = "label", caption = M.step_line(s) })
+    l.style.single_line = false
+    l.style.maximal_width = WIDTH - 50
+  end
 end
 
--- Power equipment: what the plan carries, what it made in the last update, and a form to add more.
+-- Power equipment: what the plan carries and what it made in the last update. It is edited in the plan library.
 function G.power_section(frame, f, id)
   frame.add({ type = "label", caption = "Power equipment (per copy of the plan)", style = "caption_label" })
   local pw = f.compiled and f.compiled.power
-  for i, spec in ipairs(f.plan.power or {}) do
-    local row = frame.add({ type = "flow", direction = "horizontal" })
-    row.style.vertical_align = "center"
-    row.add({ type = "label", caption = P.label(spec) })
-    row.add({ type = "button", name = "hyper_factory_gen_remove", caption = "x", style = "mini_button", tags = { factory = id, index = i } })
-  end
+  for _, spec in ipairs(f.plan.power or {}) do frame.add({ type = "label", caption = P.label(spec) }) end
   if not (f.plan.power and #f.plan.power > 0) then
     frame.add({ type = "label", caption = "None. The factory takes all its power from the grid." })
   end
@@ -181,48 +168,43 @@ function G.power_section(frame, f, id)
     frame.add({ type = "label", caption = string.format("Last update: own power %.2f MW, from the grid %.2f MW, reserve %.1f MJ, lost %.2f MW",
       made / 1e6, grid / 1e6, (f.state.reserve or 0) / 1e6, watts(last.energy_lost or 0, last.dt) / 1e6) })
   end
-  local form = frame.add({ type = "flow", direction = "horizontal", name = "hf_gen_form" })
-  form.style.vertical_align = "center"
-  form.add({ type = "choose-elem-button", name = "hf_gen_entity", elem_type = "entity",
-    elem_filters = { { filter = "type", type = P.TYPE_LIST } }, tooltip = "Solar panel, wind turbine, accumulator, boiler, turbine or burner generator" })
-  form.add({ type = "textfield", name = "hf_gen_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false })
-  form.children[2].style.width = 60
-  form.add({ type = "choose-elem-button", name = "hf_gen_fuel", elem_type = "signal", tooltip = "Fuel (boilers, burner generators, gas turbines)" })
-  form.add({ type = "button", name = "hyper_factory_gen_add", caption = "Add", tags = { factory = id } })
+  local note = frame.add({ type = "label", caption = "Add or remove power equipment in the plan library, then update this building to the new version." })
+  note.style.font_color = MUTED
 end
 
--- Lines tab: the lines made by hand, and a form to add one (machine + recipe or resource + count + fuel).
-local function lines_section(frame, f, id)
-  frame.add({ type = "label", caption = "Machines are taken from your inventory or the input port.", style = "caption_label" })
-  if f.plan then
-    for i, s in ipairs(f.plan.steps) do
-      local row = frame.add({ type = "flow", direction = "horizontal" })
-      row.style.vertical_align = "center"
-      local what = (s.spec and (s.spec.count .. "x [entity=" .. s.spec.machine .. "] ") or (s.count .. "x ")) .. C.step_tag(s)
-      row.add({ type = "label", caption = what .. (s.fuel and (" burning [item=" .. s.fuel .. "]") or "") })
-      if s.spec then
-        row.add({ type = "button", name = "hyper_factory_line_remove", caption = "x", style = "mini_button", tags = { factory = id, index = i } })
-      end
+-- Plans of the library as rows with a Bind button; plans that do not fit this building say which one they need.
+local function plan_picker(parent, player, f, id)
+  local force = player.force
+  local size = F.size_of(f)
+  local list = L.list(force)
+  if #list == 0 then
+    local l = parent.add({ type = "label", caption = "The plan library is empty. Select built machines with the compressor shortcut, import a factory from Factory Planner, or make a plan by hand in the library." })
+    l.style.single_line = false
+    l.style.maximal_width = WIDTH - 50
+    return
+  end
+  local t = parent.add({ type = "table", column_count = 4, draw_horizontal_lines = true })
+  t.style.horizontal_spacing = 10
+  for _, e in ipairs(list) do
+    local plan, n = L.latest(e)
+    local compiled, err = L.compile(plan, force)
+    local fits, why = false, err
+    local products = {}
+    if compiled then
+      fits, why = L.fits(compiled, size)
+      for i, r in ipairs((L.flows(compiled))) do if i <= 4 then products[#products + 1] = M.icon(r.key) end end
     end
+    local nl = t.add({ type = "label", caption = e.name .. "  v" .. n })
+    nl.style.width = 200
+    t.add({ type = "label", caption = table.concat(products, " ") }).style.width = 110
+    local note = t.add({ type = "label", caption = fits and (plan.machine_count or 0) .. " machines" or tostring(why) })
+    note.style.width = 150
+    note.style.single_line = false
+    if not fits then note.style.font_color = WARN end
+    local current = f.plan_ref and f.plan_ref.id == e.id and f.plan_ref.n == n
+    t.add({ type = "button", name = "hyper_factory_bind__" .. e.id, caption = current and "Bound" or "Bind", style = "mini_button",
+      enabled = fits and not current, tags = { factory = id, plan = e.id } }).style.minimal_width = 0
   end
-  if not (f.plan and #f.plan.steps > 0) then
-    frame.add({ type = "label", caption = "No lines yet. Add a machine with its recipe, or a mining drill with its resource." })
-  end
-  frame.add({ type = "line" })
-  frame.add({ type = "label", caption = "Add a line", style = "caption_label" })
-  local form = frame.add({ type = "flow", direction = "horizontal", name = "hf_line_form" })
-  form.style.vertical_align = "center"
-  form.add({ type = "choose-elem-button", name = "hf_line_machine", elem_type = "entity",
-    elem_filters = { { filter = "type", type = { "assembling-machine", "furnace", "mining-drill" } }, { filter = "hidden", invert = true, mode = "and" } },
-    tooltip = "Machine: crafting machine, furnace or mining drill" })
-  form.add({ type = "choose-elem-button", name = "hf_line_recipe", elem_type = "recipe", tooltip = "Recipe (crafting machines and furnaces)" })
-  form.add({ type = "choose-elem-button", name = "hf_line_resource", elem_type = "entity",
-    elem_filters = { { filter = "type", type = "resource" } }, tooltip = "Resource (mining drills)" })
-  local count = form.add({ type = "textfield", name = "hf_line_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false })
-  count.style.width = 60
-  form.add({ type = "choose-elem-button", name = "hf_line_fuel", elem_type = "item",
-    elem_filters = { { filter = "fuel" } }, tooltip = "Fuel for burner machines (empty: coal, else the first allowed fuel)" })
-  form.add({ type = "button", name = "hyper_factory_line_add", caption = "Add", tags = { factory = id } })
 end
 
 -- A card like the original's: a caption on the left, a value on the right and a bar underneath.
@@ -260,119 +242,158 @@ function G.open(player, id)
   G.close(player)
   local f = storage.factories[id]
   if not f then return end
+  local size = F.size_of(f)
   local frame = player.gui.screen.add({ type = "frame", name = NAME, direction = "vertical", tags = { factory = id } })
   frame.auto_center = true
   frame.style.width = WIDTH
   frame.style.padding = 10
 
-  -- Title bar: title, drag area, management center, close.
+  -- Title bar: title, drag area, overview, close.
   local bar = frame.add({ type = "flow", direction = "horizontal" })
   bar.style.vertical_align = "center"
   bar.style.horizontally_stretchable = true
-  bar.add({ type = "label", caption = "Hyper Factory · #" .. id, style = "frame_title", ignored_by_interaction = true })
+  bar.add({ type = "label", caption = "Hyper Factory (" .. size.label .. ") · #" .. id, style = "frame_title", ignored_by_interaction = true })
   local drag = bar.add({ type = "empty-widget", style = "draggable_space_header" })
   drag.style.horizontally_stretchable = true
   drag.style.height = 24
   drag.drag_target = frame
-  local mg = bar.add({ type = "button", name = "hyper_factory_open_management", caption = "Management center", tags = { factory = id },
-    tooltip = "All factories (Ctrl + Shift + F)" })
+  local mg = bar.add({ type = "button", name = "hyper_factory_open_management", caption = "Overview", tags = { factory = id },
+    tooltip = "All buildings and the plan library (Ctrl + Shift + F)" })
   mg.style.minimal_width = 0
   local x = bar.add({ type = "sprite-button", name = "hyper_factory_close", sprite = "utility/close", style = "frame_action_button", tooltip = "Close" })
   x.style.left_margin = 4
 
-  -- Status card.
-  local summary = frame.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
-  summary.style.padding = 8
-  summary.style.top_margin = 4
-  summary.style.horizontally_stretchable = true
-  local status_row = summary.add({ type = "flow", direction = "horizontal" })
-  status_row.style.vertical_align = "center"
-  status_row.style.horizontally_stretchable = true
-  status_row.style.horizontal_spacing = 4
-  local status = tostring(f.paused and "paused" or f.status)
-  local icon = f.paused and "status_inactive" or (status == "working" and "status_working" or (status == "no power" and "status_not_working" or "status_yellow"))
-  local sl = status_row.add({ type = "label", caption = "[img=utility/" .. icon .. "] Status: " .. status })
-  sl.style.font = "default-semibold"
-  sl.style.font_color = f.paused and MUTED or (status == "working" and OK or WARN)
-  local sp = status_row.add({ type = "empty-widget" })
-  sp.style.horizontally_stretchable = true
+  storage.ui_pick = storage.ui_pick or {}
+  local picking = storage.ui_pick[player.index] == id
+
+  -- Plan card: which plan runs here, and the ways to change it.
+  local pc = frame.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
+  pc.style.padding = 8
+  pc.style.top_margin = 4
+  pc.style.horizontally_stretchable = true
+  local prow = pc.add({ type = "flow", direction = "horizontal" })
+  prow.style.vertical_align = "center"
+  prow.style.horizontal_spacing = 4
   if f.plan then
+    prow.add({ type = "label", caption = "Plan: " .. M.plan_name(player.force, f.plan_ref), style = "caption_label" })
+    local sp0 = prow.add({ type = "empty-widget" })
+    sp0.style.horizontally_stretchable = true
+    local entry = f.plan_ref and L.get(player.force, f.plan_ref.id)
+    if entry then
+      local _, latest = L.latest(entry)
+      if latest > f.plan_ref.n then
+        prow.add({ type = "button", name = "hyper_factory_update_plan", caption = "Update to v" .. latest, style = "green_button",
+          tags = { factory = id }, tooltip = "Bind the newest version of this plan; machines it no longer uses come out" }).style.minimal_width = 0
+      end
+    end
+    prow.add({ type = "button", name = "hyper_factory_change_plan", caption = picking and "Cancel" or "Change plan", tags = { factory = id } }).style.minimal_width = 0
+    prow.add({ type = "button", name = "hyper_factory_unbind", caption = "Unbind", tags = { factory = id },
+      tooltip = "Empty the building: its machines, modules and buffered items go to your inventory" }).style.minimal_width = 0
+  else
+    prow.add({ type = "label", caption = "[img=utility/status_inactive] Empty building: bind a plan from the library", style = "caption_label" })
+    local sp0 = prow.add({ type = "empty-widget" })
+    sp0.style.horizontally_stretchable = true
+    prow.add({ type = "button", name = "hyper_factory_open_library", caption = "Plan library" }).style.minimal_width = 0
+    picking = true
+  end
+  if picking then
+    local hint = pc.add({ type = "label", caption = string.format("Plans that fit a %s building (%d fluid inputs and outputs). The machines, modules and beacons a plan lists are taken from your inventory and the input port.",
+      size.label:lower(), size.fluids) })
+    hint.style.single_line = false
+    hint.style.maximal_width = WIDTH - 40
+    hint.style.font_color = MUTED
+    local sc = pc.add({ type = "scroll-pane", style = "naked_scroll_pane" })
+    sc.style.maximal_height = 260
+    plan_picker(sc, player, f, id)
+  end
+
+  if f.plan then
+    -- Status card.
+    local summary = frame.add({ type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical" })
+    summary.style.padding = 8
+    summary.style.top_margin = 4
+    summary.style.horizontally_stretchable = true
+    local status_row = summary.add({ type = "flow", direction = "horizontal" })
+    status_row.style.vertical_align = "center"
+    status_row.style.horizontally_stretchable = true
+    status_row.style.horizontal_spacing = 4
+    local status = tostring(f.paused and "paused" or f.status)
+    local icon = f.paused and "status_inactive" or (status == "working" and "status_working" or (status == "no power" and "status_not_working" or "status_yellow"))
+    local sl = status_row.add({ type = "label", caption = "[img=utility/" .. icon .. "] Status: " .. status })
+    sl.style.font = "default-semibold"
+    sl.style.single_line = false
+    sl.style.maximal_width = WIDTH - 140
+    sl.style.font_color = f.paused and MUTED or (status == "working" and OK or WARN)
+    local sp = status_row.add({ type = "empty-widget" })
+    sp.style.horizontally_stretchable = true
     local pb = status_row.add({ type = "button", name = "hyper_factory_pause", caption = f.paused and "Resume" or "Pause", tags = { factory = id },
       tooltip = "Pause or resume (Shift + P while hovering the factory)", style = f.paused and "green_button" or "button" })
     pb.style.minimal_width = 0
-  end
-  if f.plan then
     local line = summary.add({ type = "line", direction = "horizontal" })
     line.style.top_margin, line.style.bottom_margin = 4, 4
     local n = f.target or 1
     local row = summary.add({ type = "flow", direction = "horizontal" })
     row.style.vertical_align = "center"
     row.style.horizontal_spacing = 4
-    row.add({ type = "label", caption = string.format("Multiplier: x%d (running x%d)", n, f.multiplier or 1), style = "caption_label" })
+    row.add({ type = "label", caption = string.format("Multiplier: x%d (running x%d)", n, f.multiplier or 0), style = "caption_label",
+      tooltip = "How many copies of the plan's machines run here (Shift: steps of 10)" })
     local sp2 = row.add({ type = "empty-widget" })
     sp2.style.horizontally_stretchable = true
     row.add({ type = "button", name = "hyper_factory_mult_down", caption = "-", tags = { factory = id }, style = "mini_button" })
     row.add({ type = "button", name = "hyper_factory_mult_up", caption = "+", tags = { factory = id }, style = "mini_button" })
-    summary.add({ type = "label", caption = f.plan.machine_count * n .. " machines, " .. f.plan.beacon_count * n .. " beacons, " .. #f.plan.steps .. " steps" }).style.font_color = MUTED
+    summary.add({ type = "label", caption = (f.plan.machine_count or 0) * n .. " machines, " .. (f.plan.beacon_count or 0) * n .. " beacons, " .. #f.plan.steps .. " steps" }).style.font_color = MUTED
 
     -- Metric cards: copies running against the target, and power draw against the full-speed demand.
     local metrics = frame.add({ type = "flow", direction = "horizontal" })
     metrics.style.horizontal_spacing = 8
     metrics.style.top_margin = 6
     local half = math.floor((WIDTH - 20 - 8) / 2)
-    local running = f.multiplier or 1
+    local running = f.multiplier or 0
     card(metrics, half, string.format("Copies running %d / %d", running, n), string.format("x%d", running), running / math.max(1, n), OK)
     local max_w = f.compiled and f.compiled.max_power * 60 or 0
     local draw = 0
     if f.last and not f.paused then draw = watts(f.last.energy_grid or 0, f.last.dt or 0) + watts((f.last.generated or 0) + (f.last.free_used or 0), f.last.dt or 0) end
     local _, _, pr = card(metrics, half, "Live power", power_text(draw) .. " / " .. power_text(max_w), max_w > 0 and draw / max_w or 0, BLUE)
     pr.tooltip = "Current draw (own generation included) / power at full speed"
-  end
 
-  -- Filter tabs.
-  local tab = current_tab(player, f)
-  local tabs = frame.add({ type = "flow", direction = "horizontal" })
-  tabs.style.horizontal_spacing = 4
-  tabs.style.top_margin = 8
-  for _, t in ipairs(TABS) do
-    if f.plan or t[1] == "lines" then
+    -- Filter tabs.
+    local tab = current_tab(player, f)
+    local tabs = frame.add({ type = "flow", direction = "horizontal" })
+    tabs.style.horizontal_spacing = 4
+    tabs.style.top_margin = 8
+    for _, t in ipairs(TABS) do
       local b = tabs.add({ type = "button", name = "hyper_factory_tab_" .. t[1], caption = t[2], tags = { factory = id, tab = t[1] } })
       b.style.minimal_width = 0
       b.toggled = t[1] == tab
     end
-  end
 
-  -- Body.
-  local deep = frame.add({ type = "frame", style = "inside_deep_frame", direction = "vertical" })
-  deep.style.top_margin = 6
-  deep.style.horizontally_stretchable = true
-  local body = deep.add({ type = "scroll-pane", name = "hf_body", style = "naked_scroll_pane", horizontal_scroll_policy = "never" })
-  body.style.width = WIDTH - 20
-  body.style.maximal_height = 380
-  body.style.padding = 6
-  if tab == "power" and f.plan then G.power_section(body, f, id)
-  elseif tab == "lines" or not f.plan then
-    if not f.plan then
-      body.add({ type = "label", caption = "Empty frame. Add lines here, or use the factory compressor shortcut on built machines, or import from Factory Planner." })
+    -- Body.
+    local deep = frame.add({ type = "frame", style = "inside_deep_frame", direction = "vertical" })
+    deep.style.top_margin = 6
+    deep.style.horizontally_stretchable = true
+    local body = deep.add({ type = "scroll-pane", name = "hf_body", style = "naked_scroll_pane", horizontal_scroll_policy = "never" })
+    body.style.width = WIDTH - 20
+    body.style.maximal_height = picking and 200 or 380
+    body.style.padding = 6
+    if tab == "power" then G.power_section(body, f, id)
+    elseif f.compiled and f.state then
+      local products, ingredients = net_flows(f)
+      if tab == "overview" then
+        products_section(body, products)
+        ingredients_section(body, ingredients)
+        equipment_section(body, f)
+      elseif tab == "products" then products_section(body, products)
+      elseif tab == "ingredients" then ingredients_section(body, ingredients)
+      else equipment_section(body, f) end
+    else
+      body.add({ type = "label", caption = "Not running: " .. tostring(f.status) })
     end
-    lines_section(body, f, id)
-  elseif f.compiled then
-    local products, ingredients = net_flows(f)
-    if tab == "overview" then
-      products_section(body, products)
-      ingredients_section(body, ingredients)
-      equipment_section(body, f)
-    elseif tab == "products" then products_section(body, products)
-    elseif tab == "ingredients" then ingredients_section(body, ingredients)
-    else equipment_section(body, f) end
-  else
-    body.add({ type = "label", caption = "Not running yet: " .. tostring(f.status) })
-  end
-  for _, child in pairs(body.children) do
-    if child.type == "label" then child.style.single_line = false; child.style.maximal_width = WIDTH - 50 end
+    for _, child in pairs(body.children) do
+      if child.type == "label" then child.style.single_line = false; child.style.maximal_width = WIDTH - 50 end
+    end
   end
 
-  -- Footer: the port inventories and unpack.
+  -- Footer: the port inventories, and taking the missing equipment from the player.
   local footer = frame.add({ type = "flow", direction = "horizontal" })
   footer.style.top_margin = 8
   footer.style.horizontal_spacing = 6
@@ -384,7 +405,11 @@ function G.open(player, id)
     tooltip = "Open the output port to collect finished products" }).style.minimal_width = 0
   local fsp = footer.add({ type = "empty-widget" })
   fsp.style.horizontally_stretchable = true
-  footer.add({ type = "button", name = "hyper_factory_unpack", caption = "Unpack (return machines and items)", tags = { factory = id } }).style.minimal_width = 0
+  if f.plan then
+    footer.add({ type = "button", name = "hyper_factory_take_equipment", caption = "Insert equipment from inventory", tags = { factory = id },
+      tooltip = "Move the machines, modules and beacons this building still lacks from your inventory to its input port",
+      enabled = f.missing ~= nil }).style.minimal_width = 0
+  end
 
   frame.force_auto_center()
   player.opened = frame
@@ -406,17 +431,6 @@ function G.inventory_bar(player, id, entity)
   frame.add({ type = "button", name = "hyper_factory_back_to_panel", caption = "Back to the factory window", tags = { factory = id } })
 end
 
-local function add_line(player, el, id)
-  local form = el.parent
-  local machine = form["hf_line_machine"].elem_value
-  if not machine then player.print("Choose the machine first.") return end
-  local spec = { machine = machine, count = tonumber(form["hf_line_count"].text) or 0,
-                 recipe = form["hf_line_recipe"].elem_value, resource = form["hf_line_resource"].elem_value,
-                 fuel = form["hf_line_fuel"].elem_value }
-  local ok, err = F.add_lines(id, { spec }, player)
-  if not ok then player.print("Cannot add it: " .. tostring(err)) end
-end
-
 local function open_port(player, id, which)
   local f = storage.factories[id]
   local port = f and f[which]
@@ -426,12 +440,21 @@ local function open_port(player, id, which)
   player.opened = port
 end
 
+local function say(player, ok, err) if not ok then player.print("Cannot do that: " .. tostring(err)) end end
+
 function G.on_click(event)
   local el = event.element
   if not (el and el.valid) then return end
-  if M.on_click(event) then return end
   local player = game.get_player(event.player_index)
-  local name = el.name
+  local name = (el.name:gsub("__%d+$", ""))
+  if name == "hyper_factory_open_factory" then
+    local id = el.tags.factory   -- read before the overview (and this button) is destroyed
+    M.close(player)
+    G.open(player, id)
+    return
+  end
+  if M.on_click(event) then return end
+  storage.ui_pick = storage.ui_pick or {}
   if name == "hyper_factory_close" then
     G.close(player)
     if player.opened then player.opened = nil end
@@ -441,57 +464,54 @@ function G.on_click(event)
     if not f then return end
     local step = event.shift and 10 or 1
     local n = (f.target or 1) + (name == "hyper_factory_mult_up" and step or -step)
-    local ok, err = F.set_target(id, math.max(1, n))
-    if not ok then player.print(err) end
+    say(player, F.set_target(id, math.max(1, n)))
     G.open(player, id)
-  elseif name == "hyper_factory_gen_add" or name == "hyper_factory_gen_remove" then
+  elseif name == "hyper_factory_bind" or name == "hyper_factory_update_plan" then
     local id = el.tags.factory
-    if name == "hyper_factory_gen_remove" then
-      local ok, err = F.remove_power(id, el.tags.index)
-      if not ok then player.print("Cannot remove it: " .. tostring(err)) end
+    local f = storage.factories[id]
+    if not f then return end
+    local pid = name == "hyper_factory_bind" and el.tags.plan or (f.plan_ref and f.plan_ref.id)
+    local plan, n = L.plan(player.force, pid)
+    if plan then
+      local ok, err = F.bind(id, plan, { id = pid, n = n }, player)
+      say(player, ok, err)
+      if ok then storage.ui_pick[player.index] = nil end
     else
-      local form = el.parent
-      local entity = form["hf_gen_entity"].elem_value
-      if not entity then player.print("Choose the equipment to add first.") return end
-      local fuel = form["hf_gen_fuel"].elem_value
-      local spec = { name = entity, count = tonumber(form["hf_gen_count"].text) or 1 }
-      if fuel then
-        if fuel.type == "fluid" then spec.fuel_fluid = fuel.name else spec.fuel = fuel.name end
-      end
-      local ok, err = F.add_power(id, spec, player)
-      if not ok then player.print("Cannot add it: " .. tostring(err)) end
+      say(player, false, "that plan is no longer in the library")
     end
     G.open(player, id)
+  elseif name == "hyper_factory_change_plan" then
+    local id = el.tags.factory
+    storage.ui_pick[player.index] = storage.ui_pick[player.index] ~= id and id or nil
+    G.open(player, id)
+  elseif name == "hyper_factory_unbind" then
+    say(player, F.unbind(el.tags.factory, player))
+    storage.ui_pick[player.index] = nil
+    G.open(player, el.tags.factory)
+  elseif name == "hyper_factory_take_equipment" then
+    local moved = F.take_equipment(el.tags.factory, player)
+    if moved == 0 then player.print("You carry none of the missing machines, modules or beacons.") end
+    G.open(player, el.tags.factory)
   elseif name:find("^hyper_factory_tab_") then
     storage.ui_tab = storage.ui_tab or {}
     storage.ui_tab[player.index] = el.tags.tab
-    G.open(player, el.tags.factory)
-  elseif name == "hyper_factory_line_add" then
-    storage.ui_tab = storage.ui_tab or {}
-    storage.ui_tab[player.index] = "lines"
-    add_line(player, el, el.tags.factory)
-    G.open(player, el.tags.factory)
-  elseif name == "hyper_factory_line_remove" then
-    local ok, err = F.remove_line(el.tags.factory, el.tags.index)
-    if not ok then player.print("Cannot remove it: " .. tostring(err)) end
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_pause" then
     local f = storage.factories[el.tags.factory]
     if f then F.set_paused(el.tags.factory, not f.paused) end
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_open_management" then
-    M.open(player)
+    G.close(player)
+    M.open(player, { tab = "factories" })
+  elseif name == "hyper_factory_open_library" then
+    G.close(player)
+    M.open(player, { tab = "library" })
   elseif name == "hyper_factory_open_input" then
     open_port(player, el.tags.factory, "input")
   elseif name == "hyper_factory_open_output" then
     open_port(player, el.tags.factory, "output")
   elseif name == "hyper_factory_back_to_panel" then
     G.open(player, el.tags.factory)
-  elseif name == "hyper_factory_unpack" then
-    local id = el.tags.factory
-    G.close(player)
-    if player.opened then player.opened = nil end
-    if F.unpack(id, player) then player.print("Hyper Factory unpacked.") end
   end
 end
 

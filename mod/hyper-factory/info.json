@@ -1,10 +1,10 @@
 {
   "name": "hyper-factory",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "title": "Hyper Factory",
   "author": "Alvaro Martinez",
   "homepage": "https://github.com/AlvaroMartinezSilva/hyper-factory",
-  "description": "Compress whole production chains into one simulated building. Machines, beacons and modules are kept in escrow and returned on unpack. Pyanodons is the primary target.",
+  "description": "Run whole production chains in one simulated building. Plans (from built machines, Factory Planner or made by hand) live in a library and are bound to small, medium or large buildings; their machines, beacons and modules are kept in escrow and returned. Pyanodons is the primary target.",
   "factorio_version": "2.1",
   "dependencies": ["base >= 2.1.25", "? space-age", "? pymodpack"]
 }

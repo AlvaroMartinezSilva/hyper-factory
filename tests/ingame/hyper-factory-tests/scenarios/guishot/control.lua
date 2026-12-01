@@ -51,16 +51,29 @@ script.on_event(defines.events.on_tick, function(e)
   elseif t == 6 then
     player.opened = info().input
   elseif t == 10 then
-    player.insert({ name = "burner-mining-drill", count = 4 })
-    remote.call(HF, "add_lines", storage.id, { { machine = "burner-mining-drill", resource = "coal", count = 4 } }, player.index)
+    -- A second plan in the library, so the picker and the library list have rows.
+    local s = player.surface
+    local m = s.create_entity({ name = "assembling-machine-2", position = { -11.5, 10.5 }, force = "player" })
+    m.set_recipe("copper-cable")
+    remote.call(HF, "save_area", 1, { { -14, 7 }, { -8, 13 } }, "player", "Copper cable")
     storage.ui = true
-    local p = panel(player)
-    click(player, find(p, "hyper_factory_tab_lines"))
-    remote.call(HF, "open_management", player.index)
+    click(player, find(panel(player), "hyper_factory_tab_equipment"))
+    click(player, find(panel(player), "hyper_factory_change_plan"))
   elseif t == 30 then
     game.take_screenshot({ player = player, show_gui = true, show_entity_info = true, path = "hf_gui.png", resolution = { 2800, 1200 }, zoom = 1, force_render = true })
     say("screenshot requested")
   elseif t == 40 then
     game.take_screenshot({ surface = player.surface, position = { 20.5, 0.5 }, show_gui = false, path = "hf_world.png", resolution = { 1200, 900 }, zoom = 1.5, force_render = true })
+  elseif t == 45 then
+    remote.call(HF, "open_management", player.index)
+    local o = player.gui.screen["hyper_factory_management"]
+    for _, c in pairs(o.children) do
+      for _, b in pairs(c.children) do
+        if b.name == "hyper_factory_mg_tab__2" then click(player, b) end
+      end
+    end
+  elseif t == 60 then
+    game.take_screenshot({ player = player, show_gui = true, path = "hf_library.png", resolution = { 2800, 1200 }, zoom = 1, force_render = true })
+    say("screenshot requested")
   end
 end)

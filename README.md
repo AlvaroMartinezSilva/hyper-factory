@@ -1,32 +1,41 @@
 # Hyper Factory
 
-A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.6.1). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines, with quality, Factory Planner import and an output multiplier; not yet tried by hand in a long playthrough.**
+A Factorio 2.1 mod that runs a whole production chain in one simulated building, with Pyanodons as the primary target. **Status: alpha (0.8.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines and mining drills, with power equipment, quality, a plan library, Factory Planner import, three building sizes and an output multiplier; not yet tried by hand in a long playthrough.**
 
 ## How to use
 
-1. Craft a Hyper Factory frame (no research). You can skip step 2 and 3 and configure the frame by hand, see **Configuring by hand** below.
-2. Build and tune the real production area as usual: machines, recipes, modules, beacons. For Pyanodons farms and breeders, insert the creature module; machines without one are rejected because they are effectively stopped.
-3. Take the **Hyper Factory compressor** from the shortcut bar. Alt-select an area to preview, or select it to compress. The frame must be in your inventory. Machines, modules and beacons go into the factory's escrow and are replaced by one Hyper Factory item that carries the plan.
-4. Place the Hyper Factory and connect it to the electric network.
+Like Super Factory, buildings are empty and plans live in a **plan library** (one per force). You make a plan, then bind it to a building.
+
+1. **Make a plan**, in one of three ways. Each lands in the library (Ctrl + Shift + F, **Plan library** tab):
+   - **Plan maker** (shortcut bar): build and tune the real production area as usual (machines, recipes, modules, beacons; for Pyanodons farms and breeders, insert the creature module, or the machine is rejected because it is effectively stopped). Select the area to save its plan and pick the machines up into your inventory, with their modules and contents. Alt-select to save the plan and leave the machines standing.
+   - **Import from Factory Planner**, see below.
+   - **By hand**: **New empty plan** in the library, then add lines and power equipment with its forms.
+2. **Craft a building** (no research): small (5x5, a wooden chest), medium (7x7, an iron chest) or large (9x9, a steel chest). They differ only in how many fluid ports fit on their edges: 6, 8 and 12 inputs and as many outputs. The library shows the smallest building each plan fits. The medium and large costs are our choice and not balanced yet.
+3. **Place it, click it, and bind a plan.** The window lists the library's plans that fit and a **Bind** button. The machines, modules and beacons the plan lists are taken from your inventory and the input port; until all are there the building waits ("needs ..."). **Insert equipment from inventory** moves what is still missing. **Change plan** binds another plan; **Unbind** empties the building and gives its machines, modules and buffered items back.
+4. Connect the building to the electric network.
    - **Items:** feed the input ports on the west and north sides and empty the output ports on the east and south sides. All item input ports share one inventory, and so do all item output ports.
    - **Fluids:** each fluid gets its own pipe port, marked with the fluid's icon: inputs on the west and north, outputs on the east and south. Connect one pipe per fluid.
    - **Heat:** a factory with heat machines gets a heat port on the west side, one tile above the middle. Connect heat pipes to it.
    - **Circuits:** item ports take red and green wires and send their contents, like a chest. All input ports share one inventory, so each sends the same signal; the same for outputs. Fluid ports are pipes, which cannot take wires: put a tank or a pump on the pipe to read a fluid. Wires to ports are not kept in blueprints.
-5. Open a port to see the status panel. **Unpack** returns every machine, module and beacon, the frame, and all buffered items. Buffered fluids are lost, like fluid left in a mined machine.
+5. The building window shows its plan, status, multiplier, copies running and live power, and tabs: All, Products, Ingredients, Equipment (with each line's machines and modules) and Power.
 
-A mined factory keeps its plan, progress and buffers in the item, so it can be moved.
+Mining a building gives back an empty building item plus its machines, modules and buffered items; the plan stays in the library. Buffered fluids are lost, like fluid left in a mined machine. Packed factory items from saves before 0.8 still place and work as before, and the plans of factories placed in older saves are added to the library when the save is loaded.
 
-**Configuring by hand.** Place an empty frame and click it (or one of its ports) to open the panel; its **Lines** tab adds machines without Factory Planner or built machines: pick a machine, a recipe (crafting machines and furnaces) or a resource (mining drills), a count and optionally a fuel, and press Add. Machines in your inventory move into the factory; otherwise it asks for them at its input port. A burner machine with no fuel chosen burns coal (else the first allowed fuel) taken from the input port, so **a burner mining drill runs on coal fed to the input port**, an electric one on the grid. A mining drill's deposit is treated as inexhaustible, like Super Factory's virtual deposit; oil and other infinite resources, and drills that need a fluid they cannot take, are refused. Lines added by hand can be removed again with their x button.
+**Plan library.** Search, rename, copy and delete plans; see what a plan makes and needs per minute, its lines with machines and modules, its power equipment and the equipment to deliver. Editing a plan (adding or removing a line or power equipment) makes a new version; buildings keep the version they run until you press **Update to vN** in their window, and deleting a plan never stops a building. The last 10 versions are kept.
+
+**Modules.** Each line keeps the exact modules and beacons of its machines (Py creature modules are mandatory), so a plan's speed and productivity match the real machines. There are no extra module slots on the building itself.
+
+**Lines by hand.** In the library form, pick a machine, a recipe (crafting machines and furnaces) or a resource (mining drills), a count and optionally a fuel, and press Add. A burner machine with no fuel chosen burns coal (else the first allowed fuel) taken from the input port, so **a burner mining drill runs on coal fed to the input port**, an electric one on the grid. A mining drill's deposit is treated as inexhaustible, like Super Factory's virtual deposit; oil and other infinite resources, and drills that need a fluid they cannot take, are refused. Lines added by hand can be removed again with their x button.
 
 **Mining drills** can also be compressed from the real thing: select them on their ore, and the factory keeps the resource, speed, modules and fuel.
 
-**Pause and management center.** Shift + P on a hovered factory pauses or resumes it (a paused factory keeps its buffers and machines). Ctrl + Shift + F, or the **Management center** button in a panel, lists every factory of your force with its state, location and lines, and pauses or resumes one or all. The panel has tabs: Overview, Lines, Power, Stock.
+**Pause and overview.** Shift + P on a hovered building pauses or resumes it (a paused building keeps its buffers and machines). Ctrl + Shift + F, or the **Overview** button in a building's window, opens the overview. Its **Factories** tab lists every building of your force with its state, size, plan, observed output per minute of the main product against the planned rate, and location; search by plan name, filter by state (working, needs attention, paused, empty), locate a building on the map, open it, and pause or resume one or all shown. Its **Plan library** tab is described above.
 
-**Output multiplier.** The âˆ’ and + buttons in the panel (Shift for steps of 10) set how many copies of its machines a factory runs, from 1 to 1000. Everything scales: speed, power, fuel, heat and pollution. A factory runs at the largest multiplier its machines pay for: raise it, and it keeps running at the old multiplier until the extra machines, modules and beacons reach its input port. Lower it, and the surplus comes out of the output port. Mined factories and blueprints keep the multiplier; a blueprint asks for all the copies.
+**Output multiplier.** The âˆ’ and + buttons in the panel (Shift for steps of 10) set how many copies of its machines a factory runs, from 1 to 1000. Everything scales: speed, power, fuel, heat and pollution. A factory runs at the largest multiplier its machines pay for: raise it, and it keeps running at the old multiplier until the extra machines, modules and beacons reach its input port. Lower it, and the surplus comes out of the output port. Changing to another plan, or updating to a newer version, keeps the multiplier. Blueprints keep it too and ask for all the copies.
 
-**Blueprints** keep the plan but not the machines. A factory built from a blueprint shows "needs machines" until the machines, modules and beacons are delivered to its input port. It takes them into escrow, then starts.
+**Blueprints** keep the bound plan but not the machines. A building built from a blueprint is bound to that plan (added to the library if it is not there) and shows "needs machines" until the machines, modules and beacons are delivered to its input port. It takes them into escrow, then starts.
 
-**Factory Planner import.** With [Factory Planner](https://mods.factorio.com/mod/factoryplanner) installed, open a factory in it and press the **Import from Factory Planner** shortcut (or type `/hf-import-fp`). Each line is built for a moment on a hidden surface, with its machine, modules, beacons and fuel, so its speed, productivity and energy are read from a live machine, the same as when compressing (Py hidden beacons included). The line is then scaled to Factory Planner's machine count, rounded up. You get a packed factory that works like a blueprint: once placed, it waits until the machines, modules and beacons it lists reach its input port. It costs a frame, like compressing. Lines that are switched off in Factory Planner, or that it gives 0 machines, are skipped, and you are told which.
+**Factory Planner import.** With [Factory Planner](https://mods.factorio.com/mod/factoryplanner) installed, open a factory in it and press the **Import from Factory Planner** shortcut (or the button in the library, or type `/hf-import-fp`). Each line is built for a moment on a hidden surface, with its machine, modules, beacons and fuel, so its speed, productivity and energy are read from a live machine, the same as with the plan maker (Py hidden beacons included). The line is then scaled to Factory Planner's machine count, rounded up. The result is a new plan in the library, named after the Factory Planner factory. Lines that are switched off in Factory Planner, or that it gives 0 machines, are skipped, and you are told which.
 
 ## What is simulated
 
@@ -48,7 +57,7 @@ A mined factory keeps its plan, progress and buffers in the item, so it can be m
 ## Not supported yet
 
 These are rejected with a clear message and never simulated wrongly:
-- more than 6 input or 6 output fluids per factory;
+- more than 12 input or 12 output fluids per plan (the large building; small and medium take 6 and 8);
 - Factory Planner research, mining and pumping lines (`impostor-*`), which are left out of an import with a note;
 - negative quality effects on machines that allow them (they count as 0, the default limit).
 

@@ -4,6 +4,7 @@ local G = require("scripts.gui")
 local I = require("scripts.importer")
 local P = require("scripts.power")
 local M = require("scripts.management")
+local L = require("scripts.library")
 
 script.on_init(function()
   F.init_storage()
@@ -14,6 +15,10 @@ script.on_configuration_changed(function()
   F.init_storage()
   -- Prototypes or mods may have changed: re-validate every plan against the current game (fail closed).
   F.recompile_all()
+  -- Saves before 0.8 had no plan library: keep the plan of every placed factory there.
+  for _, f in pairs(storage.factories) do
+    if f.plan and not f.plan_ref and f.entity and f.entity.valid then f.plan_ref = F.library_ref(f) end
+  end
 end)
 
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
@@ -30,7 +35,8 @@ script.on_event(defines.events.on_research_finished, function(event) F.recompile
 ---------------------------------------------------------------------------------------------------
 -- Building and removing
 
--- A packed factory item (plan + escrow) wins over blueprint tags (plan only), so its machines are never lost.
+-- A packed factory item from a save before 0.8 (plan + escrow) wins over blueprint tags (plan only), so its machines
+-- are never lost. New buildings are always empty items.
 local function tags_from(event)
   local stack = event.stack
   if stack and stack.valid_for_read and stack.is_item_with_tags and stack.tags and stack.tags.plan then return stack.tags end
@@ -38,7 +44,7 @@ local function tags_from(event)
   if consumed and consumed.valid then
     for i = 1, #consumed do
       local s = consumed[i]
-      if s.valid_for_read and s.name == "hyper-factory" and s.tags and s.tags.plan then return s.tags end
+      if s.valid_for_read and F.BUILDINGS[s.name] and s.is_item_with_tags and s.tags and s.tags.plan then return s.tags end
     end
   end
   if event.tags and event.tags.plan then return event.tags end
@@ -56,17 +62,19 @@ script.on_event(defines.events.on_player_setup_blueprint, function(event)
   if not bp then return end
   local mapping = event.mapping and event.mapping.get() or {}
   for index, ent in pairs(mapping) do
-    local tags = ent.valid and ent.name == "hyper-factory" and F.blueprint_tags(ent.unit_number)
+    local tags = ent.valid and F.BUILDINGS[ent.name] and F.blueprint_tags(ent.unit_number)
     if tags then bp.set_blueprint_entity_tags(index, tags) end
   end
 end)
 
 local function built(event)
   local e = event.entity
-  if e and e.valid and e.name == "hyper-factory" then F.on_built(e, tags_from(event)) end
+  if F.is_building(e) then F.on_built(e, tags_from(event)) end
 end
 
-local filter = { { filter = "name", name = "hyper-factory" } }
+local filter = {}
+for name in pairs(F.BUILDINGS) do filter[#filter + 1] = { filter = "name", name = name } end
+table.sort(filter, function(a, b) return a.name < b.name end)
 script.on_event(defines.events.on_built_entity, built, filter)
 script.on_event(defines.events.on_robot_built_entity, built, filter)
 script.on_event(defines.events.script_raised_built, built, filter)
@@ -88,107 +96,89 @@ script.on_event(defines.events.script_raised_destroy, gone, filter)
 ---------------------------------------------------------------------------------------------------
 -- Compression tool
 
-local function find_frame(player)
-  local inv = player.get_main_inventory()
-  if not inv then return nil end
-  for i = 1, #inv do
-    local s = inv[i]
-    if s.valid_for_read and s.name == "hyper-factory" and not (s.tags and s.tags.plan) then return s end
-  end
-  return nil
-end
-
 local function summary(plan)
   local parts = {}
   for _, s in ipairs(plan.steps) do parts[#parts + 1] = s.count .. "x " .. C.step_tag(s) end
+  for _, g in ipairs(plan.power or {}) do parts[#parts + 1] = g.count .. "x [entity=" .. g.name .. "]" end
   return table.concat(parts, " ")
 end
 
---- Put a packed factory (an item carrying tags) in the player's inventory, or spill it at their feet.
-local function give(player, tags)
-  local stack = { name = "hyper-factory", count = 1 }
-  local inv = player.get_main_inventory()
-  if inv then
-    for i = 1, #inv do
-      if not inv[i].valid_for_read then
-        inv[i].set_stack(stack)
-        inv[i].tags = tags
-        pcall(function() inv[i].custom_description = "Packed factory: " .. summary(tags.plan) end)
-        return
-      end
-    end
-  end
-  local s = player.surface.spill_item_stack({ position = player.position, stack = stack, force = player.force })
-  for _, item in pairs(s or {}) do
-    if item.valid and item.stack and item.stack.valid_for_read then item.stack.tags = tags end
-  end
+local function compressible(e, force)
+  return e.valid and e.force == force and (e.type == "assembling-machine" or e.type == "furnace" or e.type == "mining-drill"
+    or e.type == "beacon" or P.TYPES[e.type])
 end
 
---- Compress entities: validate, take everything into escrow, remove originals. Returns tags or nil, errors.
+--- Compress entities for the remote interface (tests): validate, take everything into escrow, remove the originals.
+-- Returns item tags or nil, errors. Players use the plan library instead (on_selected below).
 local function compress(entities, force)
   local plan, errors = C.compile_entities(entities, force)
   if not plan then return nil, errors end
   local destroy = {}
-  for _, e in pairs(entities) do
-    if e.valid and (e.type == "assembling-machine" or e.type == "furnace" or e.type == "mining-drill" or e.type == "beacon" or P.TYPES[e.type]) and e.force == force then
-      destroy[#destroy + 1] = e
-    end
-  end
+  for _, e in pairs(entities) do if compressible(e, force) then destroy[#destroy + 1] = e end end
   for _, e in ipairs(destroy) do e.destroy({ raise_destroy = true }) end
   return { plan = plan, escrow = plan.escrow, contents = plan.contents }, nil
 end
 
-local function on_selected(event, preview)
+--- Save the plan of built entities in the force's library. Returns the plan id, or nil and errors.
+local function save_plan(entities, force, name)
+  local plan, errors = C.compile_entities(entities, force)
+  if not plan then return nil, errors end
+  return L.add(force, name or L.default_name(plan, force), plan, "compressor"), nil
+end
+
+-- Select: save the plan and pick the machines up into the player's inventory (with their modules and contents), ready
+-- to feed a building. Alt-select: save the plan and leave the machines standing.
+local function on_selected(event, pick_up)
   if event.item ~= "hyper-factory-compressor" then return end
   local player = game.get_player(event.player_index)
-  local plan, errors = C.compile_entities(event.entities, player.force)
-  if not plan then
-    player.print("Cannot compress this selection:")
+  local id, errors = save_plan(event.entities, player.force)
+  if not id then
+    player.print("Cannot make a plan of this selection:")
     for _, err in ipairs(errors) do player.print("  - " .. err) end
     return
   end
-  if preview then
-    player.print("Would compress: " .. summary(plan))
-    return
+  local entry = L.get(player.force, id)
+  player.print("Saved to the plan library as \"" .. entry.name .. "\": " .. summary((L.latest(entry))))
+  if pick_up then
+    local left = 0
+    for _, e in pairs(event.entities) do
+      if compressible(e, player.force) then
+        local ok = pcall(player.mine_entity, e, true)
+        if not ok or e.valid then left = left + 1 end
+      end
+    end
+    if left > 0 then player.print(left .. " machines could not be picked up and were left standing.") end
   end
-  local frame
-  if settings.global["hyper-factory-require-frame"].value then
-    frame = find_frame(player)
-    if not frame then player.print("You need an empty Hyper Factory frame in your inventory.") return end
-  end
-  local tags, errs = compress(event.entities, player.force)
-  if not tags then for _, err in ipairs(errs) do player.print(err) end return end
-  if frame then frame.count = frame.count - 1 end
-  give(player, tags)
-  player.print("Compressed into a Hyper Factory: " .. summary(tags.plan))
+  M.open(player, { tab = "library", selected = id })
 end
 
-script.on_event(defines.events.on_player_selected_area, function(e) on_selected(e, false) end)
-script.on_event(defines.events.on_player_alt_selected_area, function(e) on_selected(e, true) end)
+script.on_event(defines.events.on_player_selected_area, function(e) on_selected(e, true) end)
+script.on_event(defines.events.on_player_alt_selected_area, function(e) on_selected(e, false) end)
 
 ---------------------------------------------------------------------------------------------------
--- Factory Planner import
+-- Factory Planner import: the result is a new plan in the library.
 
 import_done = function(job, tags, errors)
   storage.import_results = storage.import_results or {}
-  storage.import_results[job.id] = { tags = tags, errors = errors }
+  local result = { tags = tags, errors = errors }
+  storage.import_results[job.id] = result
   local player = game.get_player(job.player_index)
-  if not (player and player.valid) then return end
   if not tags then
-    player.print("Cannot import from Factory Planner:")
-    for _, err in ipairs(errors or {}) do player.print("  - " .. err) end
+    if player and player.valid then
+      player.print("Cannot import from Factory Planner:")
+      for _, err in ipairs(errors or {}) do player.print("  - " .. err) end
+    end
     return
-  end
-  if settings.global["hyper-factory-require-frame"].value then
-    local frame = find_frame(player)
-    if not frame then player.print("You need an empty Hyper Factory frame in your inventory.") return end
-    frame.count = frame.count - 1
   end
   local skipped = tags.skipped
   tags.skipped = nil
   local unsupported = tags.unsupported
   tags.unsupported = nil
-  give(player, tags)
+  local force = (job.force and job.force.valid and job.force) or (player and player.valid and player.force) or nil
+  if not force then return end
+  local name = (type(job.name) == "string" and job.name ~= "") and job.name or L.default_name(tags.plan, force)
+  result.plan_id = L.add(force, name, tags.plan, "Factory Planner")
+  if not (player and player.valid) then return end
   if unsupported and #unsupported > 0 then
     player.print("Not supported yet, left out of the plan: " .. table.concat(unsupported, ", "))
   end
@@ -197,10 +187,8 @@ import_done = function(job, tags, errors)
     for _, r in ipairs(skipped) do names[#names + 1] = "[recipe=" .. r .. "]" end
     player.print("Skipped, 0 machines in Factory Planner: " .. table.concat(names, " "))
   end
-  local need = {}
-  for _, c in ipairs(tags.needs) do need[#need + 1] = c.count .. "x [item=" .. c.name .. ",quality=" .. c.quality .. "]" end
-  player.print("Imported from Factory Planner: " .. summary(tags.plan))
-  player.print("When placed, it needs: " .. table.concat(need, " "))
+  player.print("Imported from Factory Planner into the plan library as \"" .. name .. "\": " .. summary(tags.plan))
+  M.open(player, { tab = "library", selected = result.plan_id })
 end
 
 local function import_fp(player)
@@ -213,7 +201,7 @@ script.on_event(defines.events.on_lua_shortcut, function(event)
   if event.prototype_name == "hyper-factory-import-fp" then import_fp(game.get_player(event.player_index)) end
 end)
 
-commands.add_command("hf-import-fp", "Import the open Factory Planner factory as a packed Hyper Factory.", function(cmd)
+commands.add_command("hf-import-fp", "Import the open Factory Planner factory into the Hyper Factory plan library.", function(cmd)
   local player = cmd.player_index and game.get_player(cmd.player_index)
   if player then import_fp(player) end
 end)
@@ -240,18 +228,22 @@ script.on_event(defines.events.on_gui_closed, function(event)
   local el = event.element
   if el and el.valid and el.name == "hyper_factory_panel" then
     G.close(player)
+  elseif el and el.valid and el.name == "hyper_factory_management" then
+    M.close(player)
   elseif event.entity and F.owner_of(event.entity) then
     local back = player.gui.relative["hyper_factory_back"]
     if back and not storage.ui_inventory_switch then back.destroy() end
   end
 end)
 script.on_event(defines.events.on_gui_click, G.on_click)
+script.on_event(defines.events.on_gui_confirmed, M.on_text)
+script.on_event(defines.events.on_gui_selection_state_changed, M.on_text)
 
 -- Click the building itself (as with a chest): open its input port, which shows the panel.
 local function open_building(player_index)
   local player = game.get_player(player_index)
   local entity = player and player.selected
-  if not (entity and entity.valid and entity.name == "hyper-factory") then return end
+  if not F.is_building(entity) then return end
   local f = storage.factories[entity.unit_number]
   if not (f and f.input and f.input.valid) then return end
   if not player.can_reach_entity(entity) then return end
@@ -272,7 +264,7 @@ local function toggle_pause(player_index)
 end
 script.on_event("hyper-factory-pause", function(event) toggle_pause(event.player_index) end)
 
--- Ctrl + Shift + F: the management center.
+-- Ctrl + Shift + F: the overview (buildings and plan library).
 local function open_management(player_index)
   local player = game.get_player(player_index)
   if player then M.open(player) end
@@ -298,9 +290,10 @@ remote.add_interface("hyper-factory", {
     local ents = surface.find_entities_filtered({ area = area, force = force, type = ALL_TYPES })
     return compress(ents, force)
   end,
-  -- Place a factory from tags. Returns its unit number.
-  place = function(surface_index, position, force_name, tags)
-    local e = game.surfaces[surface_index].create_entity({ name = "hyper-factory", position = position, force = force_name })
+  -- Place a factory from tags (nil: an empty building). `name` picks the size (default the small building).
+  -- Returns its unit number.
+  place = function(surface_index, position, force_name, tags, name)
+    local e = game.surfaces[surface_index].create_entity({ name = name or "hyper-factory", position = position, force = force_name })
     F.on_built(e, tags)
     return e.unit_number
   end,
@@ -310,7 +303,7 @@ remote.add_interface("hyper-factory", {
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
              progress = f.state and f.state.progress, last = f.last, reserve = f.state and f.state.reserve, plan = f.plan, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
-             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
+             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, plan_ref = f.plan_ref, size = F.size_of(f).name, paused = f.paused, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,
@@ -332,6 +325,22 @@ remote.add_interface("hyper-factory", {
   set_multiplier = function(id, n) return F.set_target(id, n) end,
   blueprint_tags = function(id) return F.blueprint_tags(id) end,
   count = function() return table_size(storage.factories) end,
+  -- Plan library. save_area keeps the built entities standing and returns the plan id or nil, errors.
+  save_area = function(surface_index, area, force_name, name)
+    local surface, force = game.surfaces[surface_index], game.forces[force_name]
+    local ents = surface.find_entities_filtered({ area = area, force = force, type = ALL_TYPES })
+    return save_plan(ents, force, name)
+  end,
+  library = function(force_name) return L.list(game.forces[force_name]) end,
+  library_plan = function(force_name, id, n) return L.plan(game.forces[force_name], id, n) end,
+  bind = function(id, plan_id, player_index)
+    local f = storage.factories[id]
+    if not f then return false, "no factory" end
+    local plan, n = L.plan(f.entity.force, plan_id)
+    if not plan then return false, "no such plan" end
+    return F.bind(id, plan, { id = plan_id, n = n }, player_index and game.get_player(player_index) or nil)
+  end,
+  unbind = function(id, player_index) return F.unbind(id, player_index and game.get_player(player_index) or nil) end,
   -- Start a Factory Planner import for a player (no research or frame checks). Returns a job id or nil, error.
   import_fp = function(player_index) return I.start(game.get_player(player_index)) end,
   -- Result of a finished import: { tags = ..., errors = ... }, or nil while it runs.

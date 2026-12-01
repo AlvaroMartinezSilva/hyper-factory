@@ -3,32 +3,36 @@ local ICON = { { icon = "__hyper-factory__/graphics/icons/factory.png", icon_siz
 
 local function exists(kind, name) return data.raw[kind] and data.raw[kind][name] ~= nil end
 
--- Frame cost, as in Super Factory's small building: one wooden chest, 10 s, no research. Fall back to an
--- iron chest or plates if a mod set removes it.
-local ingredients = { { type = "item", name = "iron-plate", amount = 8 } }
-for _, name in ipairs({ "wooden-chest", "iron-chest" }) do
-  if exists("item", name) then ingredients = { { type = "item", name = name, amount = 1 } } break end
+-- Building cost, one chest each, 10 s, no research: the small building costs a wooden chest as in Super Factory;
+-- the medium and large ones take an iron and a steel chest (our choice, not balanced yet). Falls back to plates
+-- if a mod set removes the chest.
+local SIZES = require("scripts.sizes")
+for i, s in ipairs(SIZES) do
+  local ingredients = { { type = "item", name = "iron-plate", amount = 8 * i } }
+  if exists("item", s.chest) then ingredients = { { type = "item", name = s.chest, amount = 1 } } end
+  data:extend({
+    {
+      -- Item-with-tags only so packed factories from saves before 0.8 (they carry a plan in their tags) still work.
+      type = i == 1 and "item-with-tags" or "item",
+      name = s.name,
+      icons = ICON,
+      subgroup = "production-machine",
+      order = "z[hyper-factory]-" .. i,
+      place_result = s.name,
+      stack_size = 10,
+    },
+    {
+      type = "recipe",
+      name = s.name,
+      enabled = true, -- no research needed
+      energy_required = 10,
+      ingredients = ingredients,
+      results = { { type = "item", name = s.name, amount = 1 } },
+    },
+  })
 end
 
 data:extend({
-  {
-    -- Item-with-tags: a configured factory carries its compiled plan and simulation state in its tags.
-    type = "item-with-tags",
-    name = "hyper-factory",
-    icons = ICON,
-    subgroup = "production-machine",
-    order = "z[hyper-factory]",
-    place_result = "hyper-factory",
-    stack_size = 1,
-  },
-  {
-    type = "recipe",
-    name = "hyper-factory",
-    enabled = true, -- no research needed
-    energy_required = 10,
-    ingredients = ingredients,
-    results = { { type = "item", name = "hyper-factory", amount = 1 } },
-  },
   {
     type = "selection-tool",
     name = "hyper-factory-compressor",

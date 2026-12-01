@@ -54,3 +54,13 @@ Factory Planner cannot express renewable generation, and a boiler is useless wit
 - Entities whose output is scripted (electric-energy-interface generators) are rejected, not approximated.
 - Rejected: modelling the whole thing as one averaged efficiency number. It hides the steam buffer, water use and rounding, and cannot be compared against native entities.
 
+## ADR-009: Plan library and empty buildings, as in Super Factory (2026-12-01)
+
+The owner compared the windows with the original Super Factory and chose its workflow: plans live in a library and are bound to empty buildings; packed items that carry a plan go away.
+
+- Plans are per force. A building keeps its own copy of the plan plus a reference (id, version), so editing or deleting a library plan never stops a running building; editing makes a new version and the building offers the update.
+- Three sizes, small, medium and large, differing only in fluid ports (6, 8, 12 each way). The library recommends the smallest that fits. The small building keeps the 0.7 port tiles so placed factories do not move their ports.
+- Simulation stays continuous and exact (no fixed cycles); the window shows copies running and live power instead of a cycle bar.
+- Modules stay per machine and exact: Pyanodons creature modules are mandatory and differ per line. Building-level module slots were not added because they would stack on top of the per-machine effects; this can be revisited if the owner wants them.
+- Backward compatibility: packed items and factories from older saves still work, and their plans are added to the library on load.
+

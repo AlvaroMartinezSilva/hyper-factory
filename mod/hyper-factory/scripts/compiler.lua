@@ -21,7 +21,7 @@ function C.fkey(name) return name .. "/fluid" end
 function C.is_fluid(key) return key:sub(-6) == "/fluid" end
 -- Heat is an ingredient counted in joules, taken from the heat port.
 C.HEAT = "heat/heat"
-C.MAX_FLUID_PORTS = 6
+C.MAX_FLUID_PORTS = 12   -- the large building; each building checks its own limit (scripts/sizes.lua)
 
 local function qname(q)
   if q == nil then return "normal" end
@@ -423,7 +423,12 @@ function C.compile_entities(entities, force)
         s.machines[e.name] = (s.machines[e.name] or 0) + 1
         add_item(escrow, escrow_index, item, qname(e.quality), item_count)
         if modules then
-          for _, c in pairs(modules.get_contents()) do add_item(escrow, escrow_index, c.name, c.quality, c.count) end
+          s.modules = s.modules or {}
+          for _, c in pairs(modules.get_contents()) do
+            add_item(escrow, escrow_index, c.name, c.quality, c.count)
+            local mk = C.key(c.name, qname(c.quality))
+            s.modules[mk] = (s.modules[mk] or 0) + c.count
+          end
         end
         for _, inv_id in ipairs({ defines.inventory.crafter_input, defines.inventory.crafter_output }) do
           local inv = e.get_inventory(inv_id)
@@ -574,6 +579,8 @@ local function copy(t)
   return o
 end
 
+C.copy = copy
+
 local SCALED = { "speed", "power", "drain", "fuel_power", "heat_power", "count" }
 
 --- Scale one step to n times its machines (in place). Per-joule pollution and per-craft amounts stay.
@@ -581,6 +588,7 @@ function C.scale_step(step, n)
   for _, k in ipairs(SCALED) do if step[k] then step[k] = step[k] * n end end
   step.progress = (step.progress or 0) * n
   for k, v in pairs(step.machines or {}) do step.machines[k] = v * n end
+  for k, v in pairs(step.modules or {}) do step.modules[k] = v * n end
   for k, v in pairs(step.pollution_per_tick or {}) do step.pollution_per_tick[k] = v * n end
 end
 

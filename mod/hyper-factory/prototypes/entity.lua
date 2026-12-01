@@ -1,53 +1,56 @@
 -- Main building: an electric-energy-interface that only consumes power (the simulated machines' energy).
 -- Items enter and leave through script-placed linked containers on its edges (bounded helper entities, ADR-004).
 
-local SIZE = 5
+local SIZES = require("scripts.sizes")
 
 -- Art of the small Super Factory building (MIT, see LICENSE-super-factory.txt). Its 8x8 footprint is drawn at
--- scale 0.5 with a shift of (1, -0.5); this factory is SIZE x SIZE, so both shrink by SIZE / 8.
-local ART_SCALE = 0.5 * SIZE / 8
-local ART_SHIFT = { 1 * SIZE / 8, -0.5 * SIZE / 8 }
-local function picture()
+-- scale 0.5 with a shift of (1, -0.5); a factory of `size` tiles shrinks or grows both by size / 8.
+local function picture(size)
+  local scale = 0.5 * size / 8
+  local shift = { 1 * size / 8, -0.5 * size / 8 }
   return {
     layers = {
       { filename = "__hyper-factory__/graphics/factory-shadow.png", width = 768, height = 832,
-        scale = ART_SCALE, shift = ART_SHIFT, draw_as_shadow = true },
+        scale = scale, shift = shift, draw_as_shadow = true },
       -- Lower layer: the ports sit on the edge tiles and the building's art would otherwise cover those in the
       -- north and west rows.
       { filename = "__hyper-factory__/graphics/factory.png", width = 768, height = 832,
-        scale = ART_SCALE, shift = ART_SHIFT, render_layer = "lower-object-above-shadow" },
+        scale = scale, shift = shift, render_layer = "lower-object-above-shadow" },
     },
   }
 end
 
-local half = SIZE / 2
-local factory = {
-  type = "electric-energy-interface",
-  name = "hyper-factory",
-  icon = "__hyper-factory__/graphics/icons/factory.png",
-  icon_size = 64,
-  flags = { "placeable-player", "player-creation" },
-  minable = { mining_time = 2, result = "hyper-factory" },
-  max_health = 1500,
-  corpse = "big-remnants",
-  collision_box = { { -half + 0.1, -half + 0.1 }, { half - 0.1, half - 0.1 } },
-  selection_box = { { -half, -half }, { half, half } },
-  selection_priority = 40,
-  energy_source = {
-    type = "electric",
-    usage_priority = "secondary-input",
-    buffer_capacity = "10MJ",
-    input_flow_limit = "100GW",
-    output_flow_limit = "0W",
-  },
-  energy_production = "0W",
-  energy_usage = "0W",
-  gui_mode = "none",
-  picture = picture(),
-  render_layer = "lower-object-above-shadow",
-  open_sound = data.raw["assembling-machine"]["assembling-machine-3"].open_sound,
-  close_sound = data.raw["assembling-machine"]["assembling-machine-3"].close_sound,
-}
+local function factory(s)
+  local half = s.size / 2
+  return {
+    type = "electric-energy-interface",
+    name = s.name,
+    icon = "__hyper-factory__/graphics/icons/factory.png",
+    icon_size = 64,
+    flags = { "placeable-player", "player-creation" },
+    minable = { mining_time = 2, result = s.name },
+    max_health = 1500,
+    corpse = "big-remnants",
+    collision_box = { { -half + 0.1, -half + 0.1 }, { half - 0.1, half - 0.1 } },
+    selection_box = { { -half, -half }, { half, half } },
+    selection_priority = 40,
+    energy_source = {
+      type = "electric",
+      usage_priority = "secondary-input",
+      buffer_capacity = "10MJ",
+      input_flow_limit = "100GW",
+      output_flow_limit = "0W",
+    },
+    energy_production = "0W",
+    energy_usage = "0W",
+    gui_mode = "none",
+    picture = picture(s.size),
+    render_layer = "lower-object-above-shadow",
+    open_sound = data.raw["assembling-machine"]["assembling-machine-3"].open_sound,
+    close_sound = data.raw["assembling-machine"]["assembling-machine-3"].close_sound,
+  }
+end
+for _, s in ipairs(SIZES) do data:extend({ factory(s) }) end
 
 -- Item port: drawn as a flat plate with an arrow (graphics/ports, made by tools/make_port_sprites.py) instead of a
 -- chest. `art` is "<input|output>-<east|south>": inputs are on the west and north edges and outputs on the east and
@@ -163,7 +166,6 @@ data:extend({
 
 data:extend({
   heat_port("hyper-factory-heat-input", { r = 1, g = 0.5, b = 0.4, a = 1 }),
-  factory,
   port("hyper-factory-input-port", { r = 0.4, g = 1, b = 0.4, a = 1 }, "input-east"),
   port("hyper-factory-input-port-south", { r = 0.4, g = 1, b = 0.4, a = 1 }, "input-south"),
   port("hyper-factory-output-port", { r = 1, g = 0.55, b = 0.3, a = 1 }, "output-east"),

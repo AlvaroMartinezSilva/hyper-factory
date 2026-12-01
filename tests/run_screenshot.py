@@ -2,7 +2,8 @@
 
 Usage: python tests/run_screenshot.py
 Loads scenarios/guishot as a normal game in an isolated directory under tests/runs/ and waits for the PNGs it writes
-(hf_world.png: the factory and its ports; hf_gui.png: the open panel), then closes the game.
+(hf_gui.png: the building window with its plan picker; hf_world.png: the building and its ports; hf_library.png: the
+overview's plan library), then closes the game.
 Factorio on Steam relaunches itself through Steam unless a steam_appid.txt sits next to the working directory, so
 this copies only factorio.exe and steam_api64.dll into the run directory (the installation is not touched).
 """
@@ -31,7 +32,7 @@ proc = subprocess.Popen([str(run / "bin" / "factorio.exe"), "--config", str(run 
                          "--load-scenario", "hyper-factory-tests/guishot", "--window-size", "1600x900", "--disable-audio",
                          "--no-log-rotation"], cwd=run)
 out = write / "script-output"
-last = out / "hf_world.png"  # the scenario writes it after hf_gui.png
+last = out / "hf_library.png"  # the scenario writes it last, after hf_gui.png and hf_world.png
 for _ in range(150):
     time.sleep(2)
     if last.exists() and last.stat().st_size > 0:
