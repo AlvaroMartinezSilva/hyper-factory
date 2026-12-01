@@ -174,3 +174,8 @@ The owner asked for Super Factory's features working under Pyanodons, research i
 
 - **Export surplus power to the grid**, a per-building toggle in the Power tab (ADR-011): a hidden `secondary-output` interface per exporting building; the engine sends free surplus, accumulator discharge and on-demand generator output to it, up to the room the grid emptied (`snapshot.export_room`, `result.exported`); the ledger gains `exported`.
 - Tests with real entities: `export` (compressed boiler and steam engine powering two real radars, network statistics and coal ledger; off stops them) and `pyexport` (a compressed Py wind turbine powering them).
+
+## 0.10.1
+
+- Import from Factory Planner from the building window: a button next to the plan picker. When the import ends, the window comes back with the new plan ready to bind. Covered by `fpvanilla` (the real click handler, the window returns, both plans offered).
+

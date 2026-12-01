@@ -179,6 +179,8 @@ import_done = function(job, tags, errors)
   local result = { tags = tags, errors = errors }
   storage.import_results[job.id] = result
   local player = game.get_player(job.player_index)
+  local from = storage.import_from and storage.import_from[job.id]
+  if storage.import_from then storage.import_from[job.id] = nil end
   if not tags then
     if player and player.valid then
       player.print("Cannot import from Factory Planner:")
@@ -204,7 +206,15 @@ import_done = function(job, tags, errors)
     player.print("Skipped, 0 machines in Factory Planner: " .. table.concat(names, " "))
   end
   player.print("Imported from Factory Planner into the plan library as \"" .. name .. "\": " .. summary(tags.plan))
-  M.open(player, { tab = "library", selected = result.plan_id })
+  if from and storage.factories[from] then
+    -- Started from a building's window: back to it, with the plan picker open so the new plan can be bound.
+    M.close(player)
+    storage.ui_pick = storage.ui_pick or {}
+    storage.ui_pick[player.index] = from
+    G.open(player, from)
+  else
+    M.open(player, { tab = "library", selected = result.plan_id })
+  end
 end
 
 local function import_fp(player)

@@ -4,6 +4,13 @@
 local HF = "hyper-factory"
 local function say(msg) log("HYPER_TEST " .. msg) end
 local function check(c, msg) if not c then error("ASSERT " .. msg, 2) end end
+local function find_all(el, name, out)
+  out = out or {}
+  if el.name:gsub("__%d+$", "") == name then out[#out + 1] = el end
+  for _, child in pairs(el.children) do find_all(child, name, out) end
+  return out
+end
+local function find(el, name) return find_all(el, name)[1] end
 local function near(a, b, tol) return math.abs(a - b) <= tol * math.max(1, math.abs(b)) end
 
 local SPEC = {
@@ -113,8 +120,32 @@ script.on_event(defines.events.on_tick, function(e)
     say(string.format("RESULT gears=%d status=%s escrow=%s", gears, tostring(info.status), serpent.line(info.escrow)))
     check(gears > 0, "the imported factory produces")
     check(info.needs == nil, "all machines taken")
-    say("ASSERTIONS PASSED")
-    script.finish_test(true)
+    -- The same import from an empty building's window: its button imports, and the window comes back with the
+    -- new plan offered to bind.
+    local p = game.get_player(1)
+    storage.empty = remote.call(HF, "place", 1, { 40.5, 0.5 }, "player", nil)
+    p.teleport({ 40.5, 4.5 })
+    p.selected = p.surface.find_entity("hyper-factory", { 40.5, 0.5 })
+    remote.call(HF, "open_building", p.index)
+    local btn = find(p.gui.screen["hyper_factory_panel"], "hyper_factory_import_fp")
+    check(btn and btn.enabled, "the building window has an enabled Factory Planner import button")
+    storage.plans_before = #remote.call(HF, "library", "player")
+    remote.call(HF, "gui_click", btn, p.index)
+    storage.clicked = e.tick
+  elseif storage.clicked and e.tick > storage.clicked then
+    local p = game.get_player(1)
+    if #remote.call(HF, "library", "player") > storage.plans_before then
+      local panel = p.gui.screen["hyper_factory_panel"]
+      check(panel and panel.tags.factory == storage.empty, "the building's window came back after the import")
+      check(not p.gui.screen["hyper_factory_management"], "the overview did not take over")
+      local binds = find_all(panel, "hyper_factory_bind")
+      check(#binds >= 2, "both imported plans are offered: " .. #binds)
+      say("GUI import finished at tick " .. e.tick .. ", " .. #binds .. " plans offered")
+      say("ASSERTIONS PASSED")
+      script.finish_test(true)
+    elseif e.tick > storage.clicked + 700 then
+      error("ASSERT GUI import did not finish")
+    end
   end
   if storage.src and storage.src.valid then storage.src.energy = 1e9 end
 end)

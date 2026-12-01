@@ -183,6 +183,13 @@ local function plan_picker(parent, player, f, id)
   local force = player.force
   local size = F.size_of(f)
   local list = L.list(force)
+  local tools = parent.add({ type = "flow", direction = "horizontal" })
+  tools.style.horizontal_spacing = 8
+  local has_fp = remote.interfaces["fp-interface"] ~= nil
+  tools.add({ type = "button", name = "hyper_factory_import_fp", caption = "Import from Factory Planner", tags = { factory = id },
+    enabled = has_fp, tooltip = has_fp and "Import the factory open in Factory Planner as a new plan, then bind it here"
+      or "Factory Planner is not installed" }).style.minimal_width = 0
+  tools.add({ type = "button", name = "hyper_factory_open_library", caption = "Plan library" }).style.minimal_width = 0
   if #list == 0 then
     local l = parent.add({ type = "label", caption = "The plan library is empty. Select built machines with the compressor shortcut, import a factory from Factory Planner, or make a plan by hand in the library." })
     l.style.single_line = false
@@ -301,7 +308,6 @@ function G.open(player, id)
     prow.add({ type = "label", caption = "[img=utility/status_inactive] Empty building: bind a plan from the library", style = "caption_label" })
     local sp0 = prow.add({ type = "empty-widget" })
     sp0.style.horizontally_stretchable = true
-    prow.add({ type = "button", name = "hyper_factory_open_library", caption = "Plan library" }).style.minimal_width = 0
     picking = true
   end
   if picking then
@@ -515,6 +521,13 @@ function G.on_click(event)
   elseif name == "hyper_factory_open_management" then
     G.close(player)
     M.open(player, { tab = "factories" })
+  elseif name == "hyper_factory_import_fp" then
+    -- The import takes a few ticks; when it ends, this building's window comes back with the plan picker.
+    local job = M.import_fp(player)
+    if job then
+      storage.import_from = storage.import_from or {}
+      storage.import_from[job] = el.tags.factory
+    end
   elseif name == "hyper_factory_open_library" then
     G.close(player)
     M.open(player, { tab = "library" })
