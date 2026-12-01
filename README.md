@@ -1,6 +1,6 @@
 # Hyper Factory
 
-A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.5.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines, with quality and Factory Planner import; not yet tried by hand in a long playthrough.**
+A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.6.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines, with quality, Factory Planner import and an output multiplier; not yet tried by hand in a long playthrough.**
 
 ## How to use
 
@@ -14,6 +14,8 @@ A Factorio 2.1 mod that compresses a built production area into one simulated fa
 5. Open a port to see the status panel. **Unpack** returns every machine, module and beacon, the frame, and all buffered items. Buffered fluids are lost, like fluid left in a mined machine.
 
 A mined factory keeps its plan, progress and buffers in the item, so it can be moved.
+
+**Output multiplier.** The âˆ’ and + buttons in the panel (Shift for steps of 10) set how many copies of its machines a factory runs, from 1 to 1000. Everything scales: speed, power, fuel, heat and pollution. A factory runs at the largest multiplier its machines pay for: raise it, and it keeps running at the old multiplier until the extra machines, modules and beacons reach its input port. Lower it, and the surplus comes out of the output port. Mined factories and blueprints keep the multiplier; a blueprint asks for all the copies.
 
 **Blueprints** keep the plan but not the machines. A factory built from a blueprint shows "needs machines" until the machines, modules and beacons are delivered to its input port. It takes them into escrow, then starts.
 
@@ -65,6 +67,7 @@ See [progress](docs/PROGRESS.md) for the roadmap.
 - `python tests/run_ingame.py saquality 37000`: quality modules and an uncommon recipe; compares the quality spread with 20 native machines.
 - `python tests/run_ingame.py pyfluidfuel`: Py glassworks burning natural gas; checks the fuel per craft.
 - `python tests/run_ingame.py pyheat 20000`: Py heat-powered electric furnace on a heat port; checks the heat per craft.
+- `python tests/run_ingame.py multiplier 3000`: one gear machine at x1 (15 gears in 600 ticks), x3 requested without machines (keeps x1, asks for 2), machines delivered (45 gears, 3x power), x2 (surplus machine comes out), blueprint asks for x2.
 - `python tests/run_ingame.py fpvanilla` and `python tests/run_ingame.py pyfp 1000`: Factory Planner import (needs the pinned `factoryplanner_2.1.22.zip`). Vanilla: gears with modules and beacons plus coal furnaces, compared with native machines, then placed and run. Py: a breeder with its creature module and Py hidden beacons, compared with a native machine.
 - `python tests/run_saveload.py`: a headless server saves mid-production and a new process loads it; ledgers, buffers and the fluid stash must survive.
 - `python tests/run_ingame.py py 400000` and `python tests/run_ingame.py pycompile 600`: need the pinned Pyanodons set from `poc/py/versions.sha256`.

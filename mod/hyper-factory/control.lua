@@ -257,10 +257,12 @@ remote.add_interface("hyper-factory", {
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
              progress = f.state and f.state.progress, last = f.last, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
-             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.needs, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
+             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,
+  -- Output multiplier: run n copies of the plan's machines (taken from the input port). Returns true or false, reason.
+  set_multiplier = function(id, n) return F.set_target(id, n) end,
   blueprint_tags = function(id) return F.blueprint_tags(id) end,
   count = function() return table_size(storage.factories) end,
   -- Start a Factory Planner import for a player (no research or frame checks). Returns a job id or nil, error.

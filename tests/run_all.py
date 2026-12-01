@@ -19,6 +19,7 @@ SUITE = {
     "burner": ([py, "tests/run_ingame.py", "burner", "4400"], False),
     "blueprint": ([py, "tests/run_ingame.py", "blueprint", "4400"], False),
     "fpvanilla": ([py, "tests/run_ingame.py", "fpvanilla", "3000"], False),
+    "multiplier": ([py, "tests/run_ingame.py", "multiplier", "3000"], False),
     "saspoil": ([py, "tests/run_ingame.py", "saspoil", "2000"], False),
     "saquality": ([py, "tests/run_ingame.py", "saquality", "37000"], False),
     "saveload": ([py, "tests/run_saveload.py"], False),

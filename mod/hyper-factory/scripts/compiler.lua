@@ -339,6 +339,40 @@ end
 --- Build the engine's compiled form from a plan with current prototypes and settings.
 -- Returns compiled, nil or nil, error.
 -- `force` (optional) caps quality upgrades at the qualities it has unlocked.
+local function copy(t)
+  if type(t) ~= "table" then return t end
+  local o = {}
+  for k, v in pairs(t) do o[k] = copy(v) end
+  return o
+end
+
+local SCALED = { "speed", "power", "drain", "fuel_power", "heat_power", "count" }
+
+--- Scale one step to n times its machines (in place). Per-joule pollution and per-craft amounts stay.
+function C.scale_step(step, n)
+  for _, k in ipairs(SCALED) do if step[k] then step[k] = step[k] * n end end
+  step.progress = (step.progress or 0) * n
+  for k, v in pairs(step.machines or {}) do step.machines[k] = v * n end
+  for k, v in pairs(step.pollution_per_tick or {}) do step.pollution_per_tick[k] = v * n end
+end
+
+--- A copy of the plan as n identical copies of its machines and beacons (the output multiplier).
+function C.scale_plan(plan, n)
+  if n == 1 then return plan end
+  local out = {}
+  for k, v in pairs(plan) do out[k] = v end
+  out.steps = {}
+  for i, st in ipairs(plan.steps) do
+    local c = copy(st)
+    C.scale_step(c, n)
+    out.steps[i] = c
+  end
+  out.beacon_power = (plan.beacon_power or 0) * n
+  out.machine_count = (plan.machine_count or 0) * n
+  out.beacon_count = (plan.beacon_count or 0) * n
+  return out
+end
+
 function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   if type(plan) ~= "table" or plan.version ~= C.PLAN_VERSION or type(plan.steps) ~= "table" then
     return nil, "unknown plan format"

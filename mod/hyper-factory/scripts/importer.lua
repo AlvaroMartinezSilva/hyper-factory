@@ -161,16 +161,6 @@ local function cleanup(job)
   for _, x in ipairs(job.helpers or {}) do if x.valid then x.destroy() end end
 end
 
--- Scale a one-machine step to n machines.
-local function scale(step, n)
-  for _, f in ipairs({ "speed", "power", "drain", "fuel_power", "heat_power", "count" }) do
-    if step[f] then step[f] = step[f] * n end
-  end
-  step.progress = 0
-  for k, v in pairs(step.machines or {}) do step.machines[k] = v * n end
-  for k, v in pairs(step.pollution_per_tick or {}) do step.pollution_per_tick[k] = v * n end
-end
-
 local function finish(job)
   local force = job.force
   local plan = { version = C.PLAN_VERSION, steps = {}, beacon_power = 0, escrow = {}, contents = {}, machine_count = 0, beacon_count = 0 }
@@ -187,7 +177,11 @@ local function finish(job)
       if not part then
         errors[#errors + 1] = string.format("line %d (%s): %s", i, spec.recipe, errs and errs[1] or "?")
       else
-        for _, st in ipairs(part.steps) do scale(st, n); plan.steps[#plan.steps + 1] = st end
+        for _, st in ipairs(part.steps) do
+          C.scale_step(st, n)
+          st.progress = 0
+          plan.steps[#plan.steps + 1] = st
+        end
         local item, per = place_item(prototypes.entity[spec.machine])
         add_need(needs, index, item, spec.quality, n * (per or 1))
         for _, m in ipairs(spec.modules) do add_need(needs, index, m.name, m.quality, n * m.count) end

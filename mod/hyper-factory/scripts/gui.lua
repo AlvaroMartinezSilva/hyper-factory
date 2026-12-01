@@ -39,14 +39,21 @@ function G.open(player, id, entity)
   frame.style.maximal_width = 420
   frame.add({ type = "label", caption = "Status: " .. tostring(f.status) })
   if f.plan then
-    frame.add({ type = "label", caption = f.plan.machine_count .. " machines, " .. f.plan.beacon_count .. " beacons, " .. #f.plan.steps .. " steps" })
+    local n = f.target or 1
+    frame.add({ type = "label", caption = f.plan.machine_count * n .. " machines, " .. f.plan.beacon_count * n .. " beacons, " .. #f.plan.steps .. " steps" })
+    -- Output multiplier: n copies of the machines; extra machines come from the input port.
+    local row = frame.add({ type = "flow", direction = "horizontal" })
+    row.style.vertical_align = "center"
+    row.add({ type = "label", caption = string.format("Multiplier: x%d (running x%d)", n, f.multiplier or 1) })
+    row.add({ type = "button", name = "hyper_factory_mult_down", caption = "-", tags = { factory = id }, style = "mini_button" })
+    row.add({ type = "button", name = "hyper_factory_mult_up", caption = "+", tags = { factory = id }, style = "mini_button" })
     if f.compiled then
       frame.add({ type = "label", caption = string.format("Power: %.2f MW at full speed", f.compiled.max_power * 60 / 1e6) })
       local flow = frame.add({ type = "scroll-pane", direction = "vertical" })
       flow.style.maximal_height = 300
       for i, st in ipairs(f.compiled.steps) do
         local s = f.plan.steps[i]
-        local line = string.format("[recipe=%s] x%d  %.2f/min", st.recipe, s.count, st.rate * 3600)
+        local line = string.format("[recipe=%s] x%d  %.2f/min", st.recipe, s.count * math.max(1, f.multiplier or 1), st.rate * 3600)
         flow.add({ type = "label", caption = line })
       end
       local buf = {}
@@ -77,7 +84,20 @@ end
 
 function G.on_click(event)
   local el = event.element
-  if not (el and el.valid and el.name == "hyper_factory_unpack") then return end
+  if not (el and el.valid) then return end
+  if el.name == "hyper_factory_mult_up" or el.name == "hyper_factory_mult_down" then
+    local player = game.get_player(event.player_index)
+    local id = el.tags.factory
+    local f = storage.factories[id]
+    if not f then return end
+    local step = event.shift and 10 or 1
+    local n = (f.target or 1) + (el.name == "hyper_factory_mult_up" and step or -step)
+    local ok, err = F.set_target(id, math.max(1, n))
+    if not ok then player.print(err) end
+    G.open(player, id, player.opened)
+    return
+  end
+  if el.name ~= "hyper_factory_unpack" then return end
   local player = game.get_player(event.player_index)
   local id = el.tags.factory
   G.close(player)

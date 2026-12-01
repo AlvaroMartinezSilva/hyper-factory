@@ -110,7 +110,10 @@ end
 local function compile(f)
   if not f.plan then f.compiled = nil; f.status = "unconfigured"; return end
   local force = f.entity and f.entity.valid and f.entity.force or nil
-  local compiled, err = C.build(f.plan, interval(), setting("hyper-factory-buffer-intervals"), setting("hyper-factory-energy-surcharge"), force)
+  -- The output multiplier runs n copies of the plan's machines; it is never less than one copy here,
+  -- so ports and buffers exist while the factory waits for its first machines.
+  local plan = C.scale_plan(f.plan, math.max(1, f.multiplier or 1))
+  local compiled, err = C.build(plan, interval(), setting("hyper-factory-buffer-intervals"), setting("hyper-factory-energy-surcharge"), force)
   if not compiled then
     f.compiled = nil
     f.status = "invalid: " .. err
@@ -204,13 +207,14 @@ function F.on_built(entity, data)
       end
     end
   end
-  f.escrow = data and data.escrow or nil
-  if data and data.plan and data.needs and #data.needs > 0 then
-    -- Built from a blueprint (or mined before all machines arrived): the missing machines must be
-    -- delivered to the input port before it runs.
-    f.escrow = data.escrow or {}
-    f.needs = {}
-    for _, c in ipairs(data.needs) do f.needs[#f.needs + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  f.escrow = data and data.escrow or {}
+  f.target = data and data.target or 1
+  -- Built from a blueprint (or mined before all machines arrived): it runs at the multiplier its machines
+  -- in escrow pay for, which may be 0 until they are delivered to the input port.
+  if data and data.plan then f.multiplier = data.multiplier or ((data.needs and #data.needs > 0) and 0 or 1) end
+  if f.plan then
+    local inv_in, inv_out = inventories(f)
+    F.sync_equipment(f, inv_in, inv_out)
   end
   bucket_add(entity.unit_number)
   return f
@@ -222,6 +226,96 @@ local function flow(stats, fstats, key, count)
   if key == C.HEAT then return end
   if quality == "fluid" then pcall(function() fstats.on_flow(name, count) end)
   else pcall(function() stats.on_flow({ name = name, quality = quality }, count) end) end
+end
+
+--- Machines, modules and beacons for one copy of the plan, by item key.
+local function per_copy(f)
+  local per = {}
+  for _, c in ipairs(f.plan and f.plan.escrow or {}) do
+    local k = C.key(c.name, c.quality)
+    per[k] = (per[k] or 0) + c.count
+  end
+  return per
+end
+
+local function escrow_counts(f)
+  local have = {}
+  for _, c in ipairs(f.escrow or {}) do
+    local k = C.key(c.name, c.quality)
+    have[k] = (have[k] or 0) + c.count
+  end
+  return have
+end
+
+--- Move equipment between the ports and escrow so the factory owns `target` copies of its machines:
+--- missing ones are taken from the input port, surplus ones go to the output port (or the ground). The
+--- factory then runs at the largest multiplier its escrow pays for. Returns the missing items as text.
+function F.sync_equipment(f, inv_in, inv_out)
+  if not f.plan then return nil end
+  local target = f.target or 1
+  local per, have = per_copy(f), escrow_counts(f)
+  local missing, surplus = {}, {}
+  for k, n in pairs(per) do
+    local want = n * target
+    local h = have[k] or 0
+    local name, quality = C.split(k)
+    if h < want and inv_in then
+      h = h + inv_in.remove({ name = name, quality = quality, count = want - h })
+    elseif h > want then
+      surplus[#surplus + 1] = { name = name, quality = quality, count = h - want }
+      h = want
+    end
+    have[k] = h
+    if h < want then missing[#missing + 1] = (want - h) .. "x [item=" .. name .. "]" end
+  end
+  -- Items in escrow that no copy of the plan uses (older saves) stay as they are.
+  for k in pairs(have) do if not per[k] then have[k] = nil end end
+  local escrow = {}
+  for _, c in ipairs(f.escrow or {}) do
+    local k = C.key(c.name, c.quality)
+    if not per[k] then escrow[#escrow + 1] = c end
+  end
+  for k, h in pairs(have) do
+    if h > 0 then local name, quality = C.split(k); escrow[#escrow + 1] = { name = name, quality = quality, count = h } end
+  end
+  f.escrow = escrow
+  if #surplus > 0 and f.entity and f.entity.valid then
+    -- Surplus machines go to the output port; what does not fit is spilled next to the factory.
+    for _, c in ipairs(surplus) do
+      local left = c.count - (inv_out and inv_out.insert({ name = c.name, quality = c.quality, count = c.count }) or 0)
+      if left > 0 then
+        f.entity.surface.spill_item_stack({ position = f.entity.position, stack = { name = c.name, quality = c.quality, count = left },
+          enable_looted = true, force = f.entity.force, allow_belts = false })
+      end
+    end
+  end
+  local active = target
+  for k, n in pairs(per) do active = math.min(active, math.floor((have[k] or 0) / n)) end
+  if active ~= (f.multiplier or 1) then
+    f.multiplier = active
+    if active >= 1 then compile(f) end
+  end
+  f.needs = nil
+  f.missing = #missing > 0 and missing or nil
+  if #missing > 0 then
+    table.sort(missing)
+    f.status = (active >= 1 and ("running at x" .. active .. " of x" .. target .. "; needs ") or "needs machines in the input port: ")
+      .. table.concat(missing, " ")
+    return missing
+  end
+  return nil
+end
+
+--- Set how many copies of its machines a factory should run. Returns true, or false and a reason.
+function F.set_target(id, n)
+  local f = storage.factories[id]
+  if not (f and f.plan) then return false, "no plan" end
+  n = math.floor(tonumber(n) or 0)
+  if n < 1 or n > 1000 then return false, "the multiplier must be between 1 and 1000" end
+  f.target = n
+  local inv_in, inv_out = inventories(f)
+  F.sync_equipment(f, inv_in, inv_out)
+  return true
 end
 
 --- Simulate one interval for one factory.
@@ -236,25 +330,8 @@ function F.update(id, dt)
   -- Factories placed with 0.1.0 have no fluid port tables.
   f.fluid_in = f.fluid_in or {}
   f.fluid_out = f.fluid_out or {}
-  if f.needs and #f.needs > 0 then
-    -- Take the machines, modules and beacons the plan needs from the input port into escrow.
-    local missing = {}
-    for i = #f.needs, 1, -1 do
-      local c = f.needs[i]
-      local got = inv_in.remove({ name = c.name, quality = c.quality, count = c.count })
-      if got > 0 then
-        c.count = c.count - got
-        f.escrow[#f.escrow + 1] = { name = c.name, quality = c.quality, count = got }
-      end
-      if c.count <= 0 then table.remove(f.needs, i) else missing[#missing + 1] = c.count .. "x [item=" .. c.name .. "]" end
-    end
-    if #f.needs > 0 then
-      table.sort(missing)
-      f.status = "needs machines in the input port: " .. table.concat(missing, " ")
-      return
-    end
-    f.needs = nil
-  end
+  F.sync_equipment(f, inv_in, inv_out)
+  if (f.multiplier or 1) < 1 then return end
 
   -- Fuel is consumed in fractions of an item: whole items leave the port and the unburnt rest is a credit.
   f.credit = f.credit or {}
@@ -473,7 +550,8 @@ function F.on_mined(entity, buffer)
       local stack = buffer[i]
       if stack.valid_for_read and stack.name == "hyper-factory" then
         if f.plan then
-          stack.tags = { plan = f.plan, state = f.state, escrow = f.escrow or {}, totals = f.totals, needs = f.needs }
+          stack.tags = { plan = f.plan, state = f.state, escrow = f.escrow or {}, totals = f.totals,
+                         target = f.target, multiplier = f.multiplier }
           pcall(function() stack.custom_description = F.describe(f) end)
         end
         break
@@ -504,18 +582,20 @@ end
 function F.blueprint_tags(id)
   local f = storage.factories and storage.factories[id]
   if not (f and f.plan) then return nil end
+  local n = f.target or 1
   local needs = {}
-  for _, c in ipairs(f.plan.escrow or {}) do needs[#needs + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  for _, c in ipairs(f.plan.escrow or {}) do needs[#needs + 1] = { name = c.name, quality = c.quality, count = c.count * n } end
   local plan = {}
   for k, v in pairs(f.plan) do if k ~= "contents" then plan[k] = v end end
-  return { plan = plan, needs = needs }
+  return { plan = plan, needs = needs, target = n }
 end
 
 function F.describe(f)
   if not f.plan then return "Empty frame" end
   local parts = {}
   for _, s in ipairs(f.plan.steps) do parts[#parts + 1] = s.count .. "x " .. s.recipe end
-  return "Packed factory: " .. table.concat(parts, ", ")
+  local n = f.target or 1
+  return "Packed factory" .. (n > 1 and (" x" .. n) or "") .. ": " .. table.concat(parts, ", ")
 end
 
 function F.owner_of(entity)
