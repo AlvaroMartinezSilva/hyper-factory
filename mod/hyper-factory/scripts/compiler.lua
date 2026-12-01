@@ -762,12 +762,69 @@ function C.add_lines(plan, specs, force)
 end
 
 --- Remove a line that was added by hand (it has a `spec`) by its step index. Returns true, or nil and a reason.
-function C.remove_line(plan, index, force)
+--- Change how many machines a line has (n = 0 removes it), for any line: made by hand, captured or imported.
+-- Machines and modules scale with it and the plan's equipment list follows. A line whose beacons are shared with
+-- other lines cannot be resized: its share of the beacons is not known, so changing it could invent beacon effects.
+function C.resize_line(plan, index, n, force)
   local st = plan.steps[index]
   if not st then return nil, "no such line" end
-  if not st.spec then return nil, "only lines added by hand can be removed; unpack and compress again" end
+  n = math.floor(tonumber(n) or -1)
+  if n < 0 then return nil, "the count must be 0 or more" end
+  local old = st.count or 0
+  if old <= 0 then return nil, "this line has no machine count" end
+  if n == old then return true, nil end
+  if (plan.beacon_count or 0) > 0 and not st.beacon_items then
+    return nil, "this plan has beacons shared between lines; change the number of machines where it was made (Factory Planner or the built machines)"
+  end
+  local factor = n / old
+  -- Equipment changes, as whole items: machines (by placing item), modules and the line's own beacons.
+  local delta = {}
+  local function add(name, quality, count) delta[#delta + 1] = { name = name, quality = quality, count = count } end
+  local machines = st.machines or { [st.machine or (st.spec and st.spec.machine) or "?"] = old }
+  local escrow_q = {}
+  for _, c in ipairs(plan.escrow or {}) do escrow_q[c.name] = escrow_q[c.name] or {}; escrow_q[c.name][c.quality] = true end
+  for name, v in pairs(machines) do
+    local proto = prototypes.entity[name]
+    local item, per = proto and place_proto(proto)
+    if not item then return nil, name .. " cannot be placed from an item" end
+    local q = st.spec and st.spec.quality
+    if not q then
+      local qs = {}
+      for k in pairs(escrow_q[item] or {}) do qs[#qs + 1] = k end
+      if #qs ~= 1 then return nil, "cannot tell which quality of " .. item .. " this line uses" end
+      q = qs[1]
+    end
+    local nv = v * factor
+    if math.abs(nv - math.floor(nv + 0.5)) > 1e-9 then return nil, "the line's machines do not divide into " .. n end
+    add(item, q, (math.floor(nv + 0.5) - v) * (per or 1))
+  end
+  for k, v in pairs(st.modules or {}) do
+    local name, q = C.split(k)
+    local nv = v * factor
+    if math.abs(nv - math.floor(nv + 0.5)) > 1e-9 then return nil, "the line's modules do not divide into " .. n end
+    add(name, q, math.floor(nv + 0.5) - v)
+  end
+  local new_beacons = 0
+  for _, b in ipairs(st.beacon_items or {}) do
+    local nb = math.ceil(b.count * factor - 1e-9)
+    add(b.name, b.quality, nb - b.count)
+    if b.beacon then new_beacons = new_beacons + (nb - b.count) end
+  end
+  -- Apply to a copy first and check the plan still builds.
   local steps = {}
-  for i, x in ipairs(plan.steps) do if i ~= index then steps[#steps + 1] = x end end
+  for i, x in ipairs(plan.steps) do
+    if i ~= index then steps[#steps + 1] = x
+    elseif n > 0 then
+      local c = copy(x)
+      C.scale_step(c, factor)
+      c.count = n
+      for k, v in pairs(c.machines or {}) do c.machines[k] = math.floor(v + 0.5) end
+      for k, v in pairs(c.modules or {}) do c.modules[k] = math.floor(v + 0.5) end
+      for _, b in ipairs(c.beacon_items or {}) do b.count = math.ceil(b.count * factor - 1e-9) end
+      if c.spec then c.spec.count = n end
+      steps[#steps + 1] = c
+    end
+  end
   local test = {}
   for k, v in pairs(plan) do test[k] = v end
   test.steps = steps
@@ -775,14 +832,25 @@ function C.remove_line(plan, index, force)
     local _, berr = C.build(test, 60, 4, 0, force)
     if berr then return nil, berr end
   end
-  local item, per = place_proto(prototypes.entity[st.spec.machine])
-  for _, c in ipairs(plan.escrow) do
-    if c.name == item and c.quality == st.spec.quality then c.count = c.count - st.spec.count * (per or 1) end
+  local index_of = {}
+  for i, c in ipairs(plan.escrow) do index_of[C.key(c.name, c.quality)] = i end
+  for _, d in ipairs(delta) do
+    if d.count > 0 then add_item(plan.escrow, index_of, d.name, d.quality, d.count)
+    elseif d.count < 0 then
+      local i = index_of[C.key(d.name, d.quality)]
+      if i then plan.escrow[i].count = plan.escrow[i].count + d.count end
+    end
   end
   for i = #plan.escrow, 1, -1 do if plan.escrow[i].count <= 0 then table.remove(plan.escrow, i) end end
   plan.steps = steps
-  plan.machine_count = math.max(0, (plan.machine_count or 0) - st.spec.count)
+  plan.machine_count = math.max(0, (plan.machine_count or 0) + (n - old))
+  if st.beacon_power then plan.beacon_power = math.max(0, (plan.beacon_power or 0) + st.beacon_power * (factor - 1)) end
+  plan.beacon_count = math.max(0, (plan.beacon_count or 0) + new_beacons)
   return true, nil
+end
+
+function C.remove_line(plan, index, force)
+  return C.resize_line(plan, index, 0, force)
 end
 
 local function mult(x) return math.max(0.2, 1 + (x or 0)) end

@@ -18,6 +18,7 @@ script.on_configuration_changed(function()
   PT.refresh_all()
   -- Prototypes or mods may have changed: re-validate every plan against the current game (fail closed).
   F.recompile_all()
+  for _, player in pairs(game.players) do G.purge(player) end
   -- Saves before 0.8 had no plan library: keep the plan of every placed factory there.
   for _, f in pairs(storage.factories) do
     if f.plan and not f.plan_ref and f.entity and f.entity.valid then f.plan_ref = F.library_ref(f) end
@@ -352,6 +353,14 @@ remote.add_interface("hyper-factory", {
   set_paused = function(id, paused) return F.set_paused(id, paused) end,
   gui_click = function(element, player_index, shift) G.on_click({ element = element, player_index = player_index, shift = shift }) end,
   gui_elem = function(element, player_index) M.on_elem({ element = element, player_index = player_index }) end,
+  gui_confirm = function(element, player_index)
+    M.on_text({ element = element, player_index = player_index, name = defines.events.on_gui_confirmed })
+  end,
+  -- Resize a line of a library plan (n = 0 removes it). Returns the new version or nil, error.
+  resize_line = function(force_name, plan_id, index, n)
+    local force = game.forces[force_name]
+    return L.edit(force, plan_id, function(p) return C.resize_line(p, index, n, force) end)
+  end,
   -- The library form's check for power equipment: true or false, reason.
   check_power = function(spec) local ok, err = P.check(spec) return ok ~= nil, err end,
   gui_checked = function(element, player_index) M.on_checked({ element = element, player_index = player_index }) end,

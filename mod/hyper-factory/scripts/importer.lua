@@ -66,8 +66,16 @@ local function spec_of(l)
     amount = m.amount or 0,
     modules = modules_of(m.module_set),
   }
-  if not prototypes.recipe[s.recipe] then return nil, "recipe " .. s.recipe .. " does not exist" end
   if not prototypes.entity[s.machine] then return nil, "machine " .. s.machine .. " does not exist" end
+  -- Factory Planner's mining lines are pseudo recipes named "impostor-<resource>".
+  local res = s.recipe:match("^impostor%-(.+)$")
+  local rp = res and prototypes.entity[res]
+  if rp and rp.type == "resource" then
+    if prototypes.entity[s.machine].type ~= "mining-drill" then return nil, s.machine .. " is not a mining drill" end
+    s.resource = res
+  elseif not prototypes.recipe[s.recipe] then
+    return nil, "recipe " .. s.recipe .. " does not exist"
+  end
   if m.fuel and m.fuel.proto then s.fuel = { name = m.fuel.proto.name, temperature = m.fuel.temperature } end
   local b = l.beacon
   if b and b.proto and b.proto.name ~= "" and (b.amount or 0) > 0 then
@@ -109,16 +117,35 @@ end
 
 local function build_line(s, spec, x, y, force)
   local proto = prototypes.entity[spec.machine]
+  local field = {}
+  if spec.resource then
+    -- A patch of the resource under the whole mining area, so the drill has a mining target like a real one.
+    local rp = prototypes.entity[spec.resource]
+    local amount = rp.infinite_resource and (rp.normal_resource_amount or 1e6) or 1e6
+    local r = math.ceil((proto.mining_drill_radius or 1) + 1)
+    for dx = -r, r do
+      for dy = -r, r do
+        local ore = s.create_entity({ name = spec.resource, position = { x + dx, y + dy }, amount = amount })
+        if ore then field[#field + 1] = ore end
+      end
+    end
+    if #field == 0 then return nil, "could not place " .. spec.resource .. " to mine" end
+  end
   local e = s.create_entity({ name = spec.machine, quality = spec.quality, position = { x, y }, force = force, raise_built = true })
-  if not (e and e.valid) then return nil, "could not build " .. spec.machine end
-  local built = { machine = e, beacons = {}, spec = spec }
-  if e.type == "assembling-machine" then
+  if not (e and e.valid) then
+    for _, o in ipairs(field) do if o.valid then o.destroy() end end
+    return nil, "could not build " .. spec.machine
+  end
+  local built = { machine = e, beacons = {}, spec = spec, field = field }
+  if spec.resource then
+    -- The drill finds its mining target on a later tick (checked in I.on_tick).
+  elseif e.type == "assembling-machine" then
     local ok = pcall(function() e.set_recipe(spec.recipe) end)
     if not ok or not e.get_recipe() then return built, spec.machine .. " does not take recipe " .. spec.recipe end
   elseif e.type ~= "furnace" then
     return built, spec.machine .. " is not an assembling machine or furnace"
   end
-  local inv = e.get_inventory(defines.inventory.crafter_modules)
+  local inv = e.get_module_inventory()
   for _, m in ipairs(spec.modules) do
     local n = inv and inv.insert({ name = m.name, quality = m.quality, count = m.count }) or 0
     if n < m.count then return built, spec.machine .. " does not take " .. m.count .. "x " .. m.name end
@@ -157,6 +184,7 @@ local function cleanup(job)
   for _, b in ipairs(job.built or {}) do
     for _, x in ipairs(b.beacons or {}) do if x.valid then x.destroy() end end
     if b.machine and b.machine.valid then b.machine.destroy() end
+    for _, o in ipairs(b.field or {}) do if o.valid then o.destroy() end end
   end
   for _, x in ipairs(job.helpers or {}) do if x.valid then x.destroy() end end
 end
@@ -194,6 +222,15 @@ local function finish(job)
           local bitem, bper = place_item(prototypes.entity[spec.beacon.name])
           add_need(needs, index, bitem, spec.beacon.quality, total * (bper or 1))
           for _, m in ipairs(spec.beacon.modules) do add_need(needs, index, m.name, m.quality, total * m.count) end
+          -- The line's own beacons, so the line can be resized later (C.resize_line).
+          if #part.steps == 1 then
+            local st = plan.steps[#plan.steps]
+            st.beacon_items = { { name = bitem, quality = spec.beacon.quality, count = total * (bper or 1), beacon = true } }
+            for _, m in ipairs(spec.beacon.modules) do
+              st.beacon_items[#st.beacon_items + 1] = { name = m.name, quality = m.quality, count = total * m.count }
+            end
+            st.beacon_power = part.beacon_power / #b.beacons * total
+          end
         end
       end
     end
@@ -222,7 +259,9 @@ function I.start(player)
   local specs, unsupported = {}, {}
   for i, l in ipairs(lines) do
     local rname = l.recipe.proto.name
-    if rname:find("^impostor%-") then
+    local res = rname:match("^impostor%-(.+)$")
+    local mining = res and prototypes.entity[res] and prototypes.entity[res].type == "resource"
+    if rname:find("^impostor%-") and not mining then
       -- Factory Planner's pseudo recipes (mining, research, pumping...) have no prototype: skip them, say so.
       unsupported[#unsupported + 1] = (rname:gsub("^impostor%-", ""):sub(1, 40))
     else
@@ -231,7 +270,7 @@ function I.start(player)
       specs[#specs + 1] = spec
     end
   end
-  if #specs == 0 then return nil, "the Factory Planner factory has no supported lines (only mining/research lines)" end
+  if #specs == 0 then return nil, "the Factory Planner factory has no supported lines (only " .. table.concat(unsupported, ", ") .. ")" end
   local s = surface(player.force)
   storage.import_next = (storage.import_next or 0) + 1
   local id = storage.import_next
@@ -273,7 +312,9 @@ function I.on_tick(tick, done)
       if not (e and e.valid) then failed = "a machine on the import surface was removed" break end
       local hsrc = e.prototype.heat_energy_source_prototype
       if hsrc then e.temperature = hsrc.max_temperature or 1000 end
-      if e.type == "furnace" then
+      if b.spec.resource then
+        if not (e.mining_target and e.mining_target.valid) then ready = false end
+      elseif e.type == "furnace" then
         local r = e.get_recipe()
         if r then
           if r.name ~= b.spec.recipe then failed = e.name .. " picked " .. r.name .. " instead of " .. b.spec.recipe break end
@@ -290,7 +331,7 @@ function I.on_tick(tick, done)
     if failed or (not ready and tick - job.tick > TIMEOUT) then
       cleanup(job)
       storage.imports[id] = nil
-      done(job, nil, { failed or "a furnace did not start; check its ingredients and energy" })
+      done(job, nil, { failed or "a furnace did not start or a drill found nothing to mine; check ingredients and energy" })
     elseif ready then
       storage.imports[id] = nil
       local tags, errors = finish(job)

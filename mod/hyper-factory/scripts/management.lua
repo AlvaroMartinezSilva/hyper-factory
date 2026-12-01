@@ -193,14 +193,30 @@ function M.plan_details(parent, plan, force, opts)
   end
   parent.add({ type = "label", caption = "Lines (per copy)", style = "caption_label" }).style.top_margin = 6
   if #plan.steps == 0 then parent.add({ type = "label", caption = "No lines yet." }).style.font_color = MUTED end
+  if opts.editable and #plan.steps > 0 then
+    local hint = parent.add({ type = "label", caption = "Edit a line directly: type its number of machines and press Enter (0 removes it), or use - / + / x." })
+    hint.style.font = "default-small"
+    hint.style.font_color = MUTED
+  end
   for i, s in ipairs(plan.steps) do
     local row = parent.add({ type = "flow", direction = "horizontal" })
     row.style.vertical_align = "center"
+    if opts.editable then
+      local tags = { plan = opts.plan_id, index = i }
+      row.add({ type = "button", name = "hyper_factory_lib_line_less__" .. i, caption = "-", style = "mini_button", tags = tags,
+        tooltip = "One machine less" })
+      local tf = row.add({ type = "textfield", name = "hf_line_n__" .. i, text = tostring(s.count), numeric = true,
+        allow_decimal = false, allow_negative = false, tags = tags, tooltip = "Machines in this line: type and press Enter" })
+      tf.style.width = 50
+      row.add({ type = "button", name = "hyper_factory_lib_line_more__" .. i, caption = "+", style = "mini_button", tags = tags,
+        tooltip = "One machine more" })
+    end
     local l = row.add({ type = "label", caption = step_line(s) })
     l.style.single_line = false
-    l.style.maximal_width = 470
-    if opts.editable and s.spec then
-      row.add({ type = "button", name = "hyper_factory_lib_line_remove", caption = "x", style = "mini_button", tags = { plan = opts.plan_id, index = i } })
+    l.style.maximal_width = opts.editable and 360 or 470
+    if opts.editable then
+      row.add({ type = "button", name = "hyper_factory_lib_line_remove__" .. i, caption = "x", style = "mini_button", tags = { plan = opts.plan_id, index = i },
+        tooltip = "Remove this line" })
     end
   end
   parent.add({ type = "label", caption = "Power equipment (per copy)", style = "caption_label" }).style.top_margin = 6
@@ -456,6 +472,13 @@ function M.on_click(event)
   elseif name == "hyper_factory_lib_line_remove" then
     local n, e2 = L.edit(force, el.tags.plan, function(p) return C.remove_line(p, el.tags.index, force) end)
     ok, err = n ~= nil, e2
+  elseif name == "hyper_factory_lib_line_less" or name == "hyper_factory_lib_line_more" then
+    local step = name == "hyper_factory_lib_line_more" and 1 or -1
+    local n, e2 = L.edit(force, el.tags.plan, function(p)
+      local st = p.steps[el.tags.index]
+      return C.resize_line(p, el.tags.index, (st and st.count or 0) + step, force)
+    end)
+    ok, err = n ~= nil, e2
   elseif name == "hyper_factory_lib_gen_remove" then
     local n, e2 = L.edit(force, el.tags.plan, function(p) return C.remove_power(p, el.tags.index) end)
     ok, err = n ~= nil, e2
@@ -595,10 +618,15 @@ end
 function M.on_text(event)
   local el = event.element
   local name = el and el.valid and (el.name:gsub("__%d+$", ""))
-  if name ~= "hf_mg_search" and name ~= "hf_lib_search" and name ~= "hf_lib_name" and name ~= "hf_mg_filter" then return false end
+  if name ~= "hf_mg_search" and name ~= "hf_lib_search" and name ~= "hf_lib_name" and name ~= "hf_mg_filter" and name ~= "hf_line_n" then return false end
   local player = game.get_player(event.player_index)
   local s = ui(player)
-  if name == "hf_mg_search" then s.query = el.text
+  if name == "hf_line_n" then
+    if event.name == defines.events.on_gui_confirmed or event.name == nil then
+      local n, err = L.edit(player.force, el.tags.plan, function(p) return C.resize_line(p, el.tags.index, tonumber(el.text), player.force) end)
+      if not n then player.print("Cannot do that: " .. tostring(err)) end
+    end
+  elseif name == "hf_mg_search" then s.query = el.text
   elseif name == "hf_lib_search" then s.plan_query = el.text
   elseif name == "hf_mg_filter" then s.filter = el.selected_index
   else

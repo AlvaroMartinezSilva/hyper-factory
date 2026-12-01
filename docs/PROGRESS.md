@@ -181,3 +181,11 @@ The owner asked for Super Factory's features working under Pyanodons, research i
 
 - The library's 'Add a line' and 'Add power equipment' forms explain themselves: a title above each field, a one-line how-to, and recipe, ore and fuel switched on only when the chosen machine uses them (recipes and fuels filtered to that machine). Covered by `lines`.
 
+
+- Recipes for a hand-made line are picked from a list like Factory Planner's: only the recipes the chosen machine can make and the force has researched, with a 'Show not researched' box. Covered by `lines`.
+
+- Fixed-output generators made of an electric energy interface (KS Power's wind turbine and similar) count as power equipment: their data-stage production is read in data-final-fixes and passed as mod-data, since the runtime prototype only reports the output limit. Interfaces that also consume or that a script drives are refused. Covered by `fixedgen`.
+
+- Factory Planner mining lines (`impostor-<ore>`) are no longer dropped: the importer places a resource patch under the drill on the hidden surface and measures it like any other line. Covered by `fpmining`.
+
+- Every plan line in the library is edited in place: type a count and press Enter, or use -, + and x. Machines, modules and the line's own beacons follow; a line in a plan whose beacons were captured together cannot be resized. Covered by `lines` and `fpvanilla`.

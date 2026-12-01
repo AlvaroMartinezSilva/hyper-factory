@@ -109,6 +109,18 @@ script.on_event(defines.events.on_tick, function(e)
     if r then
       say("import finished at tick " .. e.tick)
       check_import(r)
+      -- Resize the imported, beaconed gear line in the library: its own beacons and modules follow.
+      local gi
+      for i, st in ipairs(r.tags.plan.steps) do if st.recipe == "iron-gear-wheel" then gi = i end end
+      local n = math.ceil(storage.fp_line.machine.amount - 1e-6)
+      local v, err = remote.call(HF, "resize_line", "player", r.plan_id, gi, n + 1)
+      check(v, "resize failed: " .. tostring(err))
+      local p2 = remote.call(HF, "library_plan", "player", r.plan_id)
+      local got = {}
+      for _, c in ipairs(p2.escrow) do got[c.name] = (got[c.name] or 0) + c.count end
+      check(got["assembling-machine-2"] == n + 1 and got["beacon"] == 2 * (n + 1) and got["speed-module"] == 6 * (n + 1)
+        and p2.beacon_count == 2 * (n + 1) and p2.steps[gi].count == n + 1, "resized line equipment: " .. serpent.line(p2.escrow))
+      say("resized gear line to " .. (n + 1) .. ": " .. serpent.line(p2.escrow))
       place(r.tags)
       storage.placed = e.tick
     elseif e.tick > 700 then

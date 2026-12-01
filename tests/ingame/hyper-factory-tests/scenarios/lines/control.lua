@@ -124,13 +124,33 @@ script.on_event(defines.events.on_tick, function(e)
     p, n = latest()
     check(n == 4 and #p.steps == 1, "the gear line was removed")
 
+    -- Edit a line in place: type 5 and press Enter, then - and +; the equipment list follows.
+    local function drills_needed(pl)
+      for _, c in ipairs(pl.escrow) do if c.name == "burner-mining-drill" then return c.count end end
+      return 0
+    end
+    local field = find(overview(player), "hf_line_n")
+    check(field and field.text == "2", "the line's count is editable: " .. tostring(field and field.text))
+    field.text = "5"
+    remote.call(HF, "gui_confirm", field, player.index)
+    p, n = latest()
+    check(n == 5 and p.steps[1].count == 5 and drills_needed(p) == 5 and p.machine_count == 5, "typed 5: " .. serpent.line(p.escrow))
+    click(player, find(overview(player), "hyper_factory_lib_line_less"))
+    p, n = latest()
+    check(p.steps[1].count == 4 and drills_needed(p) == 4, "minus one")
+    click(player, find(overview(player), "hyper_factory_lib_line_less"))
+    click(player, find(overview(player), "hyper_factory_lib_line_less"))
+    p, n = latest()
+    check(p.steps[1].count == 2 and drills_needed(p) == 2 and n == 8, "back to 2 drills, v8")
+    say("line edited in place")
+
     -- Bind it to the empty building: the drills the player carries go in.
     player.selected = player.surface.find_entity("hyper-factory", { 20.5, 0.5 })
     remote.call(HF, "open_building", player.index)
     local w = panel(player)
-    check(w and has_text(w, "v4"), "the building offers the latest version: " .. serpent.line(w and texts(w)))
+    check(w and has_text(w, "v8"), "the building offers the latest version: " .. serpent.line(w and texts(w)))
     click(player, find(w, "hyper_factory_bind"))
-    check(info().plan and info().plan_ref.n == 4, "bound to v4")
+    check(info().plan and info().plan_ref.n == 8, "bound to v8")
     check(player.get_item_count("burner-mining-drill") == 0, "the player's drills moved into the building")
     check(info().multiplier == 1, "the two drills are enough: " .. tostring(info().multiplier))
     click(player, find(panel(player), "hyper_factory_pause"))
