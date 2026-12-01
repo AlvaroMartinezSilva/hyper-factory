@@ -107,7 +107,42 @@ local function fluid_port(name, tint)
   return p
 end
 
+-- Heat port: a heat interface on one edge tile that heat pipes connect to. The script takes the heat the
+-- simulated heat machines use (Py turns the electric furnace into one) by lowering its temperature.
+-- Specific heat and max temperature must match HEAT_SPECIFIC_HEAT and the clamp in scripts/factory.lua.
+local function heat_port(name, tint)
+  local base = data.raw["heat-interface"] and data.raw["heat-interface"]["heat-interface"]
+  local p = table.deepcopy(base)
+  p.name = name
+  p.hidden = true
+  p.minable = nil
+  p.gui_mode = "none"
+  p.flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "not-flammable", "placeable-off-grid" }
+  p.collision_box = { { -0.35, -0.35 }, { 0.35, 0.35 } }
+  p.collision_mask = { layers = {} }
+  p.selection_box = { { -0.5, -0.5 }, { 0.5, 0.5 } }
+  p.selection_priority = 60
+  p.max_health = 1000
+  p.heat_buffer = {
+    max_temperature = 5000,
+    specific_heat = "10MJ",
+    max_transfer = "100GW",
+    default_temperature = 15,
+    min_working_temperature = 15,
+    connections = {
+      { position = { 0, 0 }, direction = defines.direction.north },
+      { position = { 0, 0 }, direction = defines.direction.east },
+      { position = { 0, 0 }, direction = defines.direction.south },
+      { position = { 0, 0 }, direction = defines.direction.west },
+    },
+  }
+  p.icons = { { icon = "__base__/graphics/icons/heat-interface.png", icon_size = 64, tint = tint } }
+  p.icon = nil
+  return p
+end
+
 data:extend({
+  heat_port("hyper-factory-heat-input", { r = 1, g = 0.5, b = 0.4, a = 1 }),
   factory,
   port("hyper-factory-input-port", { r = 0.4, g = 1, b = 0.4, a = 1 }),
   port("hyper-factory-output-port", { r = 1, g = 0.55, b = 0.3, a = 1 }),

@@ -102,3 +102,14 @@ The user proposed partial multi-step progress: run the steps whose inputs are pr
   - 96 are Py mega-farm recipes; the mega-farm is a rocket silo, not supported.
   - 1 has correlated outputs (`uranium-seperation`).
   - 1 furnace picks another recipe from the same ingredients (test limit).
+
+## 2026-12-01: 0.4.0, quality, heat, shared rolls, save/load
+
+- **Quality.** Recipes of any quality take ingredients of that quality. Products split by quality with the expected spread: one level up with chance effect Ã— `next_probability`, then each further level with the reached quality's `chain_probability`, capped at the force's unlocked qualities. Factories with quality effects recompile when research finishes. Negative effects count as 0, the default machine limit.
+  - Test `saquality`: factory spread exact over whole crafts (108/10/1 against 108.0/10.8/1.2). The formula was checked against 20 native machines over 71,980 gears: 9.95 % upgraded against 10 % (0.5 sigma), 10.2 % chained against 10 % (0.6 sigma). Two shorter runs first showed the chain at 12.9 % and 13.9 %; the long run showed that was noise.
+- **Heat machines.** Py's electric furnace runs on heat. Factories with heat machines get a heat port (a heat interface, 10 MJ per degree) that heat pipes connect to; heat is an ingredient in joules per craft, taken above the hottest minimum working temperature.
+  - Test `pyheat`: 33 crafts of aluminium-plate-1 at full speed, 8.25 MJ per craft (10 MW Ã— 1.1 surcharge Ã· 1.333 crafts/s), port held at 999 degrees.
+- **Shared-probability outputs.** Each output's expected value is independent probability Ã— (max âˆ’ min). Py `uranium-seperation` now compiles.
+- **Save and load.** `tests/run_saveload.py` runs the fluid chain on an isolated headless server, saves at tick 900, and loads it in a new process: crafts 12 before the save, 24 after 900 more ticks, every ledger exact, the fluid stash kept.
+- **Py coverage:** 6,840 of 6,937 (98.6 %). Left out: 96 mega-farm recipes (a rocket silo that grows ore for harvesters) and 1 furnace test limit.
+- **Decided not to compress:** mining drills (they depend on the ore under them), labs (they work on the force's current research, and they cost little UPS), rocket silos.

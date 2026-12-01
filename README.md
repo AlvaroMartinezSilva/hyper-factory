@@ -1,6 +1,6 @@
 # Hyper Factory
 
-A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.2.0). Playable for item and fluid chains on electric and burner machines; not yet tried by hand in a long playthrough.**
+A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.4.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines, with quality; not yet tried by hand in a long playthrough.**
 
 ## How to use
 
@@ -10,6 +10,7 @@ A Factorio 2.1 mod that compresses a built production area into one simulated fa
 4. Place the Hyper Factory and connect it to the electric network.
    - **Items:** feed the input ports on the west and north sides and empty the output ports on the east and south sides. All item input ports share one inventory, and so do all item output ports.
    - **Fluids:** each fluid gets its own pipe port, marked with the fluid's icon: inputs on the west and north, outputs on the east and south. Connect one pipe per fluid.
+   - **Heat:** a factory with heat machines gets a heat port on the west side, one tile above the middle. Connect heat pipes to it.
 5. Open a port to see the status panel. **Unpack** returns every machine, module and beacon, the frame, and all buffered items. Buffered fluids are lost, like fluid left in a mined machine.
 
 A mined factory keeps its plan, progress and buffers in the item, so it can be moved.
@@ -26,6 +27,9 @@ A mined factory keeps its plan, progress and buffers in the item, so it can be m
 - **Burner machines** burn the fuel they had when compressed, in exact fractions per craft. Burnt results, such as Py ash, come out as products.
 - **Fluid-fuel machines** (Py glassworks and others) burn their fuel fluid through their own input port, in exact amounts per craft: the machine's energy divided by the effectivity and the fluid's fuel value, or its heat above the default temperature for heat-carrying fluids. One craft can need more fluid than a pipe holds, so each fluid input pulls into a bounded internal stash (two crafts plus two updates of demand). Fluid in the stash is lost on unpack, like fluid in a mined machine.
 - **Void-energy machines** (free energy) need no power.
+- **Heat machines** (Py turns the electric furnace into one) take their energy from a heat port that heat pipes connect to, in joules per craft, while the port stays above the machines' minimum working temperature.
+- **Quality.** Recipes of any quality take ingredients of that quality. Quality modules and beacons split the products by quality with the expected spread: one level up with chance effect × `next_probability`, then each further level with `chain_probability`, never past a quality the force has unlocked. Checked against 20 native machines over 71,980 gears: 9.95 % upgraded against 10 % expected, and 10.2 % of those went one more level against 10 %.
+- **Outputs that share one roll** (Py uranium separation gives one isotope or the other) are exact over time per output.
 - **Idle furnaces** are compressed with the recipe they last smelted.
 - **Spoilable items** do not age inside the factory, as the owner chose. In the ports they spoil normally, and moving them never makes them fresher.
 - Updates are deterministic and spread across ticks; the interval is a map setting.
@@ -33,20 +37,19 @@ A mined factory keeps its plan, progress and buffers in the item, so it can be m
 ## Not supported yet
 
 These are rejected with a clear message and never simulated wrongly:
-- machines powered by heat pipes;
-- quality (non-normal recipes and quality modules);
-- recipes with correlated outputs;
-- mining drills and labs;
-- the circuit network;
-- Factory Planner import;
-- more than 6 input or 6 output fluids per factory.
+- more than 6 input or 6 output fluids per factory;
+- negative quality effects on machines that allow them (they count as 0, the default limit).
+
+These are not part of a factory; selected ones are left standing:
+- mining drills, which depend on the ore under them;
+- labs, which work on the force's current research;
+- rocket silos, including the Py mega-farm, which grows ore patches for harvesters instead of making items.
 
 See [progress](docs/PROGRESS.md) for the roadmap.
 
 **Pyanodons coverage (measured):** the `pycompile` test builds one machine for each of the 6,937 visible Py recipes, adding the creature module or fuel a player would, and compresses it. Furnaces are filled with their ingredients and run until they pick the recipe themselves.
-- **Compiles:** 6,839 (98.6 %).
-- **Not supported:** 96 recipes of the Py mega-farm, which is a rocket silo, not a crafting machine. A selected mega-farm is left standing, not compressed.
-- **Rejected:** 1 with correlated outputs (`uranium-seperation`).
+- **Compiles:** 6,840 (98.6 %).
+- **Not supported:** 96 recipes of the Py mega-farm (a rocket silo, see above).
 - **Test limit:** 1 furnace that picks a different recipe from the same ingredients.
 
 ## Tests and measurements
@@ -55,7 +58,10 @@ See [progress](docs/PROGRESS.md) for the roadmap.
 - `python tests/run_ingame.py vanilla`: a compressed chain against an identical native chain, with real inserters on the ports.
 - `python tests/run_ingame.py fluids|burner|blueprint 4400`: fluid chain with back-pressure, burner furnaces with fractional fuel, blueprint factory that waits for its machines.
 - `python tests/run_ingame.py saspoil 2000`: Space Age biochamber with spoilable fuel and ingredients; checks that freshness is kept.
+- `python tests/run_ingame.py saquality 37000`: quality modules and an uncommon recipe; compares the quality spread with 20 native machines.
 - `python tests/run_ingame.py pyfluidfuel`: Py glassworks burning natural gas; checks the fuel per craft.
+- `python tests/run_ingame.py pyheat 20000`: Py heat-powered electric furnace on a heat port; checks the heat per craft.
+- `python tests/run_saveload.py`: a headless server saves mid-production and a new process loads it; ledgers, buffers and the fluid stash must survive.
 - `python tests/run_ingame.py py 400000` and `python tests/run_ingame.py pycompile 600`: need the pinned Pyanodons set from `poc/py/versions.sha256`.
 - `python tests/run_ingame.py bench <ticks> native:N|hyper:N:F`: UPS benchmark. The results and method are in [performance](docs/PERFORMANCE_STRATEGY.md).
 

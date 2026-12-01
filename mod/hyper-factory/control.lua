@@ -202,7 +202,7 @@ remote.add_interface("hyper-factory", {
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
              progress = f.state and f.state.progress, last = f.last, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
-             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.needs, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash,
+             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.needs, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,

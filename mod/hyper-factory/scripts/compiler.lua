@@ -18,6 +18,8 @@ function C.split(key)
 end
 function C.fkey(name) return name .. "/fluid" end
 function C.is_fluid(key) return key:sub(-6) == "/fluid" end
+-- Heat is an ingredient counted in joules, taken from the heat port.
+C.HEAT = "heat/heat"
 C.MAX_FLUID_PORTS = 6
 
 local function qname(q)
@@ -190,8 +192,9 @@ function C.compile_entities(entities, force)
     local fsrc = not elec and not burner and proto.fluid_energy_source_prototype
     local ffuel, funit, fbad
     if fsrc then ffuel, funit, fbad = fluid_fuel(e, fsrc, recipe) end
+    local hsrc = not elec and not burner and not void and not fsrc and proto.heat_energy_source_prototype
     local item, item_count = placing_item(e)
-    if not elec and not burner and not void and not fsrc then fail(e, "runs on heat (heat machines are not supported yet)")
+    if not elec and not burner and not void and not fsrc and not hsrc then fail(e, "has an energy source the factory cannot supply")
     elseif fsrc and fbad then fail(e, fbad)
     elseif burner and not elec and not fuel then fail(e, "has no fuel; put fuel in it once so the factory knows what to burn")
     elseif fuel and not ((prototypes.item[fuel].fuel_value or 0) > 0) then fail(e, "burns " .. fuel .. ", which has no fuel value")
@@ -225,7 +228,7 @@ function C.compile_entities(entities, force)
         local cons = e.consumption_bonus or 0
         local skey = recipe.name .. "|" .. string.format("%.6f", prod) .. "|" .. string.format("%.6f", cons) .. "|" .. (fuel or "")
           .. "|" .. (ffuel or "") .. "|" .. (funit and string.format("%.3f", funit) or "")
-          .. "|" .. rqn .. "|" .. string.format("%.4f", qeffect)
+          .. "|" .. rqn .. "|" .. string.format("%.4f", qeffect) .. "|" .. (hsrc and "heat" or "")
         local s = steps[step_index[skey] or 0]
         if not s then
           s = { recipe = recipe.name, quality = rqn ~= "normal" and rqn or nil, quality_effect = qeffect > 0 and qeffect or nil,
@@ -247,6 +250,14 @@ function C.compile_entities(entities, force)
           s.drain = s.drain + (elec.drain or 0)
         elseif void then
           -- Void energy (Py cooling towers, sinkholes, bioport): the machine needs no energy at all.
+        elseif hsrc then
+          -- Heat (Py electric furnace): joules from the factory's heat port, which must stay at least as hot
+          -- as the machine's minimum working temperature.
+          s.heat_power = (s.heat_power or 0) + usage
+          s.heat_min = math.max(s.heat_min or -math.huge, hsrc.min_working_temperature or 15)
+          for pollutant, perj in pairs(hsrc.emissions_per_joule or {}) do
+            s.pollution_per_tick[pollutant] = (s.pollution_per_tick[pollutant] or 0) + perj * pmult * usage
+          end
         elseif fsrc then
           -- Fluid energy: burned (fuel value) or used for its heat (temperature above default).
           s.fuel_power = s.fuel_power + usage / math.max(1e-9, fsrc.effectivity or 1)
@@ -336,6 +347,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   local surcharge = 1 + (surcharge_pct or 0) / 100
   local steps, consumed, produced, flow, biggest = {}, {}, {}, {}, {}
   local ranges, temps, temp_flow = {}, {}, {}
+  local heat_min
   local drain = (plan.beacon_power or 0) * surcharge
   local pollution = {}
   local total_power = 0
@@ -475,6 +487,14 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
       end
       st.pollution_per_craft = {}
       for pollutant, v in pairs(s.pollution_per_tick or {}) do st.pollution_per_craft[pollutant] = v / rate end
+    elseif s.heat_power then
+      -- Heat: joules per craft, taken from the heat port above the hottest minimum working temperature.
+      local per_craft = s.heat_power * surcharge / rate
+      st.ingredients[#st.ingredients + 1] = { key = C.HEAT, amount = per_craft }
+      consumed[C.HEAT] = true
+      heat_min = math.max(heat_min or -math.huge, s.heat_min)
+      st.pollution_per_craft = {}
+      for pollutant, v in pairs(s.pollution_per_tick or {}) do st.pollution_per_craft[pollutant] = v / rate end
     end
     table.sort(st.ingredients, function(a, b) return a.key < b.key end)
     table.sort(st.products, function(a, b) return a.key < b.key end)
@@ -521,6 +541,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
     fluids_out = fluids_out,
     fluid_ranges = ranges,
     fluid_temperature = temps,
+    heat_min = heat_min,
     dt = dt,
   }
   return compiled, nil

@@ -13,11 +13,18 @@ local D = defines.direction
 -- Fluid ports take tiles in this order (with the side their pipe opens to); item ports take the rest.
 local FLUID_IN_TILES = { { -2, 0, D.west }, { 0, -2, D.north }, { -2, -2, D.west }, { -2, 2, D.west }, { -1, -2, D.north }, { 1, -2, D.north } }
 local FLUID_OUT_TILES = { { 2, 0, D.east }, { 0, 2, D.south }, { 2, 2, D.east }, { 2, -2, D.east }, { 1, 2, D.south }, { -1, 2, D.south } }
+-- Heat port (factories with heat machines): one input edge tile no fluid port uses.
+local HEAT_IN = "hyper-factory-heat-input"
+local HEAT_TILE = { -2, -1 }
 
 local function layout(compiled)
   local fin = compiled and compiled.fluids_in or {}
   local fout = compiled and compiled.fluids_out or {}
   local taken, ports = {}, {}
+  if compiled and compiled.heat_min then
+    ports[#ports + 1] = { HEAT_IN, HEAT_TILE[1], HEAT_TILE[2], D.north }
+    taken[HEAT_TILE[1] .. "," .. HEAT_TILE[2]] = true
+  end
   for i, k in ipairs(fin) do
     local tile = FLUID_IN_TILES[i]
     ports[#ports + 1] = { FLUID_IN, tile[1], tile[2], tile[3], k }
@@ -51,7 +58,14 @@ local function fluid_add(port, fluid)
   return port.add_fluid(1, fluid)
 end
 local function fluid_layout_key(compiled)
-  return table.concat(compiled.fluids_in, ",") .. ">" .. table.concat(compiled.fluids_out, ",")
+  return table.concat(compiled.fluids_in, ",") .. ">" .. table.concat(compiled.fluids_out, ",") .. (compiled.heat_min and "|heat" or "")
+end
+
+-- Joules per degree of the heat port, from its prototype.
+local function heat_capacity()
+  local p = prototypes.entity[HEAT_IN]
+  local hb = p and p.heat_buffer_prototype
+  return hb and hb.specific_heat or 1e7
 end
 
 local function setting(name) return settings.global[name].value end
@@ -170,6 +184,8 @@ function F.on_built(entity, data)
         pcall(port.set_fluid_filter, 1, fname)
         rendering.draw_sprite({ sprite = "fluid/" .. fname, target = port, surface = surface, x_scale = 0.4, y_scale = 0.4 })
         if p[1] == FLUID_IN then f.fluid_in[p[5]] = port else f.fluid_out[p[5]] = port end
+      elseif p[1] == HEAT_IN then
+        f.heat = port
       else
         port.link_id = (p[1] == INPUT) and in_link or out_link
         if p[1] == INPUT and not f.input then f.input = port end
@@ -203,6 +219,7 @@ end
 local function flow(stats, fstats, key, count)
   if count == 0 then return end
   local name, quality = C.split(key)
+  if key == C.HEAT then return end
   if quality == "fluid" then pcall(function() fstats.on_flow(name, count) end)
   else pcall(function() stats.on_flow({ name = name, quality = quality }, count) end) end
 end
@@ -282,12 +299,23 @@ function F.update(id, dt)
     end
     if have > 1e-9 then f.fluid_stash[k] = have; inputs[k] = have else f.fluid_stash[k] = nil end
   end
+  -- Heat: the joules the port holds above the hottest minimum working temperature of its machines.
+  local hmin = f.compiled.heat_min
+  if hmin then
+    if not (f.heat and f.heat.valid) then f.status = "ports missing" return end
+    local usable = ((f.heat.temperature or 0) - hmin) * heat_capacity()
+    if usable > 0 then inputs[C.HEAT] = usable
+    else warning = string.format("heat port at %.0f degrees, needs above %.0f", f.heat.temperature or 0, hmin) end
+  end
   local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy })
 
   for k, n in pairs(r.consumed_external) do
     local name, quality = C.split(k)
     local removed
-    if quality == "fluid" then
+    if k == C.HEAT then
+      f.heat.temperature = f.heat.temperature - n / heat_capacity()
+      removed = n
+    elseif quality == "fluid" then
       local have = f.fluid_stash[k] or 0
       removed = math.min(have, n)
       if math.abs(removed - n) < 1e-6 * math.max(1, n) then removed = n end
