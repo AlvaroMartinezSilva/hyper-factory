@@ -67,11 +67,13 @@ script.on_event(defines.events.on_tick, function(e)
   elseif t == 45 then
     remote.call(HF, "open_management", player.index)
     local o = player.gui.screen["hyper_factory_management"]
+    local tab
     for _, c in pairs(o.children) do
       for _, b in pairs(c.children) do
-        if b.name == "hyper_factory_mg_tab__2" then click(player, b) end
+        if b.name == "hyper_factory_mg_tab__2" then tab = b end
       end
     end
+    click(player, tab)   -- after the loop: the click rebuilds the window
   elseif t == 60 then
     game.take_screenshot({ player = player, show_gui = true, path = "hf_library.png", resolution = { 2800, 1200 }, zoom = 1, force_render = true })
     say("screenshot requested")

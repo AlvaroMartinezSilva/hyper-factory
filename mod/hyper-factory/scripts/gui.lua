@@ -195,15 +195,17 @@ local function plan_picker(parent, player, f, id)
       for i, r in ipairs((L.flows(compiled))) do if i <= 4 then products[#products + 1] = M.icon(r.key) end end
     end
     local nl = t.add({ type = "label", caption = e.name .. "  v" .. n })
-    nl.style.width = 200
-    t.add({ type = "label", caption = table.concat(products, " ") }).style.width = 110
+    nl.style.width = 170
+    t.add({ type = "label", caption = table.concat(products, " ") }).style.width = 90
     local note = t.add({ type = "label", caption = fits and (plan.machine_count or 0) .. " machines" or tostring(why) })
-    note.style.width = 150
+    note.style.width = 130
     note.style.single_line = false
     if not fits then note.style.font_color = WARN end
     local current = f.plan_ref and f.plan_ref.id == e.id and f.plan_ref.n == n
-    t.add({ type = "button", name = "hyper_factory_bind__" .. e.id, caption = current and "Bound" or "Bind", style = "mini_button",
-      enabled = fits and not current, tags = { factory = id, plan = e.id } }).style.minimal_width = 0
+    local bb = t.add({ type = "button", name = "hyper_factory_bind__" .. e.id, caption = current and "Bound" or "Bind",
+      enabled = fits and not current, tags = { factory = id, plan = e.id } })
+    bb.style.minimal_width = 64
+    bb.style.height = 24
   end
 end
 
@@ -302,7 +304,7 @@ function G.open(player, id)
     hint.style.single_line = false
     hint.style.maximal_width = WIDTH - 40
     hint.style.font_color = MUTED
-    local sc = pc.add({ type = "scroll-pane", style = "naked_scroll_pane" })
+    local sc = pc.add({ type = "scroll-pane", style = "naked_scroll_pane", horizontal_scroll_policy = "never" })
     sc.style.maximal_height = 260
     plan_picker(sc, player, f, id)
   end

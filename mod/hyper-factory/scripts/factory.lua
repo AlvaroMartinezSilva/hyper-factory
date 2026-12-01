@@ -286,7 +286,6 @@ function F.on_built(entity, data)
   storage.next_link_id = storage.next_link_id + 1
   local out_link = storage.next_link_id
   local f = { entity = entity, ports = {}, fluid_in = {}, fluid_out = {}, totals = { produced = {}, consumed = {} } }
-  if not f.plan then f.status = "unconfigured" end
   if data and data.plan then
     f.plan = data.plan
     f.state = data.state

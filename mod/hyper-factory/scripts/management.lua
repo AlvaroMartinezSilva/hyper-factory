@@ -297,11 +297,11 @@ local function library_tab(frame, player, s)
   local head = right.add({ type = "flow", direction = "horizontal" })
   head.style.vertical_align = "center"
   local name = head.add({ type = "textfield", name = "hf_lib_name", text = e.name, tooltip = "Name (press Enter or Rename)" })
-  name.style.width = 220
-  head.add({ type = "button", name = "hyper_factory_lib_rename", caption = "Rename", style = "mini_button", tags = { plan = e.id } }).style.minimal_width = 0
-  head.add({ type = "button", name = "hyper_factory_lib_copy", caption = "Copy", style = "mini_button", tags = { plan = e.id } }).style.minimal_width = 0
-  head.add({ type = "button", name = "hyper_factory_lib_delete", caption = "Delete", style = "mini_button", tags = { plan = e.id },
-    tooltip = "Buildings that run this plan keep their copy" }).style.minimal_width = 0
+  name.style.width = 170
+  head.add({ type = "button", name = "hyper_factory_lib_rename", caption = "Rename", tags = { plan = e.id } }).style.height = 24
+  head.add({ type = "button", name = "hyper_factory_lib_copy", caption = "Copy", tags = { plan = e.id } }).style.height = 24
+  head.add({ type = "button", name = "hyper_factory_lib_delete", caption = "Delete", tags = { plan = e.id },
+    tooltip = "Buildings that run this plan keep their copy" }).style.height = 24
   local body = right.add({ type = "scroll-pane", style = "naked_scroll_pane" })
   body.style.maximal_height = 420
   body.style.horizontally_stretchable = true
