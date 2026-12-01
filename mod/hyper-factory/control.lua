@@ -1,6 +1,7 @@
 local C = require("scripts.compiler")
 local F = require("scripts.factory")
 local G = require("scripts.gui")
+local I = require("scripts.importer")
 
 script.on_init(function()
   F.init_storage()
@@ -17,7 +18,11 @@ script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   if event.setting and event.setting:find("^hyper%-factory%-") then F.recompile_all() end
 end)
 
-script.on_event(defines.events.on_tick, function(event) F.on_tick(event.tick) end)
+local import_done -- defined with the Factory Planner import below
+script.on_event(defines.events.on_tick, function(event)
+  F.on_tick(event.tick)
+  I.on_tick(event.tick, import_done)
+end)
 script.on_event(defines.events.on_research_finished, function(event) F.recompile_force(event.research.force) end)
 
 ---------------------------------------------------------------------------------------------------
@@ -97,6 +102,26 @@ local function summary(plan)
   return table.concat(parts, " ")
 end
 
+--- Put a packed factory (an item carrying tags) in the player's inventory, or spill it at their feet.
+local function give(player, tags)
+  local stack = { name = "hyper-factory", count = 1 }
+  local inv = player.get_main_inventory()
+  if inv then
+    for i = 1, #inv do
+      if not inv[i].valid_for_read then
+        inv[i].set_stack(stack)
+        inv[i].tags = tags
+        pcall(function() inv[i].custom_description = "Packed factory: " .. summary(tags.plan) end)
+        return
+      end
+    end
+  end
+  local s = player.surface.spill_item_stack({ position = player.position, stack = stack, force = player.force })
+  for _, item in pairs(s or {}) do
+    if item.valid and item.stack and item.stack.valid_for_read then item.stack.tags = tags end
+  end
+end
+
 --- Compress entities: validate, take everything into escrow, remove originals. Returns tags or nil, errors.
 local function compress(entities, force)
   local plan, errors = C.compile_entities(entities, force)
@@ -134,31 +159,61 @@ local function on_selected(event, preview)
   local tags, errs = compress(event.entities, player.force)
   if not tags then for _, err in ipairs(errs) do player.print(err) end return end
   if frame then frame.count = frame.count - 1 end
-  local stack = { name = "hyper-factory", count = 1 }
-  local inv = player.get_main_inventory()
-  local placed = false
-  if inv then
-    for i = 1, #inv do
-      if not inv[i].valid_for_read then
-        inv[i].set_stack(stack)
-        inv[i].tags = tags
-        pcall(function() inv[i].custom_description = "Packed factory: " .. summary(tags.plan) end)
-        placed = true
-        break
-      end
-    end
-  end
-  if not placed then
-    local s = player.surface.spill_item_stack({ position = player.position, stack = stack, force = player.force })
-    for _, item in pairs(s or {}) do
-      if item.valid and item.stack and item.stack.valid_for_read then item.stack.tags = tags end
-    end
-  end
+  give(player, tags)
   player.print("Compressed into a Hyper Factory: " .. summary(tags.plan))
 end
 
 script.on_event(defines.events.on_player_selected_area, function(e) on_selected(e, false) end)
 script.on_event(defines.events.on_player_alt_selected_area, function(e) on_selected(e, true) end)
+
+---------------------------------------------------------------------------------------------------
+-- Factory Planner import
+
+import_done = function(job, tags, errors)
+  storage.import_results = storage.import_results or {}
+  storage.import_results[job.id] = { tags = tags, errors = errors }
+  local player = game.get_player(job.player_index)
+  if not (player and player.valid) then return end
+  if not tags then
+    player.print("Cannot import from Factory Planner:")
+    for _, err in ipairs(errors or {}) do player.print("  - " .. err) end
+    return
+  end
+  if settings.global["hyper-factory-require-frame"].value then
+    local frame = find_frame(player)
+    if not frame then player.print("You need an empty Hyper Factory frame in your inventory.") return end
+    frame.count = frame.count - 1
+  end
+  local skipped = tags.skipped
+  tags.skipped = nil
+  give(player, tags)
+  if skipped and #skipped > 0 then
+    local names = {}
+    for _, r in ipairs(skipped) do names[#names + 1] = "[recipe=" .. r .. "]" end
+    player.print("Skipped, 0 machines in Factory Planner: " .. table.concat(names, " "))
+  end
+  local need = {}
+  for _, c in ipairs(tags.needs) do need[#need + 1] = c.count .. "x [item=" .. c.name .. ",quality=" .. c.quality .. "]" end
+  player.print("Imported from Factory Planner: " .. summary(tags.plan))
+  player.print("When placed, it needs: " .. table.concat(need, " "))
+end
+
+local function import_fp(player)
+  local tech = player.force.technologies["hyper-factory"]
+  if tech and not tech.researched then player.print("Research Hyper Factory first.") return nil end
+  local id, err = I.start(player)
+  if not id then player.print("Cannot import from Factory Planner: " .. err) end
+  return id, err
+end
+
+script.on_event(defines.events.on_lua_shortcut, function(event)
+  if event.prototype_name == "hyper-factory-import-fp" then import_fp(game.get_player(event.player_index)) end
+end)
+
+commands.add_command("hf-import-fp", "Import the open Factory Planner factory as a packed Hyper Factory.", function(cmd)
+  local player = cmd.player_index and game.get_player(cmd.player_index)
+  if player then import_fp(player) end
+end)
 
 ---------------------------------------------------------------------------------------------------
 -- GUI
@@ -208,4 +263,8 @@ remote.add_interface("hyper-factory", {
   unpack = function(id) return F.unpack(id, nil) end,
   blueprint_tags = function(id) return F.blueprint_tags(id) end,
   count = function() return table_size(storage.factories) end,
+  -- Start a Factory Planner import for a player (no research or frame checks). Returns a job id or nil, error.
+  import_fp = function(player_index) return I.start(game.get_player(player_index)) end,
+  -- Result of a finished import: { tags = ..., errors = ... }, or nil while it runs.
+  import_result = function(id) return storage.import_results and storage.import_results[id] end,
 })

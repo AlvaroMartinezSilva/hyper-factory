@@ -1,6 +1,6 @@
 # Hyper Factory
 
-A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.4.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines, with quality; not yet tried by hand in a long playthrough.**
+A Factorio 2.1 mod that compresses a built production area into one simulated factory, with Pyanodons as the primary target. **Status: alpha (0.5.0). Playable for item and fluid chains on electric, burner, fluid-fuel and heat machines, with quality and Factory Planner import; not yet tried by hand in a long playthrough.**
 
 ## How to use
 
@@ -16,6 +16,8 @@ A Factorio 2.1 mod that compresses a built production area into one simulated fa
 A mined factory keeps its plan, progress and buffers in the item, so it can be moved.
 
 **Blueprints** keep the plan but not the machines. A factory built from a blueprint shows "needs machines" until the machines, modules and beacons are delivered to its input port. It takes them into escrow, then starts.
+
+**Factory Planner import.** With [Factory Planner](https://mods.factorio.com/mod/factoryplanner) installed, open a factory in it and press the **Import from Factory Planner** shortcut (or type `/hf-import-fp`). Each line is built for a moment on a hidden surface, with its machine, modules, beacons and fuel, so its speed, productivity and energy are read from a live machine, the same as when compressing (Py hidden beacons included). The line is then scaled to Factory Planner's machine count, rounded up. You get a packed factory that works like a blueprint: once placed, it waits until the machines, modules and beacons it lists reach its input port. It costs a frame, like compressing. Lines that are switched off in Factory Planner, or that it gives 0 machines, are skipped, and you are told which.
 
 ## What is simulated
 
@@ -54,6 +56,8 @@ See [progress](docs/PROGRESS.md) for the roadmap.
 
 ## Tests and measurements
 
+`python tests/run_all.py` runs everything below in parallel (`--skip-py` for the base game only, `--only a,b` for some).
+
 - `tools/.venv/Scripts/python tests/run_lua_tests.py`: engine unit tests (conservation, determinism, partial chains, energy).
 - `python tests/run_ingame.py vanilla`: a compressed chain against an identical native chain, with real inserters on the ports.
 - `python tests/run_ingame.py fluids|burner|blueprint 4400`: fluid chain with back-pressure, burner furnaces with fractional fuel, blueprint factory that waits for its machines.
@@ -61,6 +65,7 @@ See [progress](docs/PROGRESS.md) for the roadmap.
 - `python tests/run_ingame.py saquality 37000`: quality modules and an uncommon recipe; compares the quality spread with 20 native machines.
 - `python tests/run_ingame.py pyfluidfuel`: Py glassworks burning natural gas; checks the fuel per craft.
 - `python tests/run_ingame.py pyheat 20000`: Py heat-powered electric furnace on a heat port; checks the heat per craft.
+- `python tests/run_ingame.py fpvanilla` and `python tests/run_ingame.py pyfp 1000`: Factory Planner import (needs the pinned `factoryplanner_2.1.22.zip`). Vanilla: gears with modules and beacons plus coal furnaces, compared with native machines, then placed and run. Py: a breeder with its creature module and Py hidden beacons, compared with a native machine.
 - `python tests/run_saveload.py`: a headless server saves mid-production and a new process loads it; ledgers, buffers and the fluid stash must survive.
 - `python tests/run_ingame.py py 400000` and `python tests/run_ingame.py pycompile 600`: need the pinned Pyanodons set from `poc/py/versions.sha256`.
 - `python tests/run_ingame.py bench <ticks> native:N|hyper:N:F`: UPS benchmark. The results and method are in [performance](docs/PERFORMANCE_STRATEGY.md).

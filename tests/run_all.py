@@ -1,0 +1,68 @@
+"""Run the whole test suite, several Factorio instances at once.
+
+Usage: python tests/run_all.py [--jobs N] [--py-jobs M] [--only name,name] [--skip-py]
+Each in-game run already uses its own fresh directory under tests/runs/, so runs never share files.
+Pyanodons runs need several GB of memory each, so they have their own, smaller limit (default 2).
+"""
+from pathlib import Path
+import argparse, subprocess, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
+
+root = Path(__file__).resolve().parents[1]
+py = sys.executable
+
+# name: (command, uses Pyanodons)
+SUITE = {
+    "unit": ([str(root / "tools/.venv/Scripts/python.exe"), "tests/run_lua_tests.py"], False),
+    "vanilla": ([py, "tests/run_ingame.py", "vanilla"], False),
+    "fluids": ([py, "tests/run_ingame.py", "fluids", "4400"], False),
+    "burner": ([py, "tests/run_ingame.py", "burner", "4400"], False),
+    "blueprint": ([py, "tests/run_ingame.py", "blueprint", "4400"], False),
+    "fpvanilla": ([py, "tests/run_ingame.py", "fpvanilla", "3000"], False),
+    "saspoil": ([py, "tests/run_ingame.py", "saspoil", "2000"], False),
+    "saquality": ([py, "tests/run_ingame.py", "saquality", "37000"], False),
+    "saveload": ([py, "tests/run_saveload.py"], False),
+    "pyfluidfuel": ([py, "tests/run_ingame.py", "pyfluidfuel"], True),
+    "pyheat": ([py, "tests/run_ingame.py", "pyheat", "20000"], True),
+    "pyfp": ([py, "tests/run_ingame.py", "pyfp", "1000"], True),
+    "pycompile": ([py, "tests/run_ingame.py", "pycompile", "600"], True),
+    "py": ([py, "tests/run_ingame.py", "py", "400000"], True),
+}
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--jobs", type=int, default=4)
+ap.add_argument("--py-jobs", type=int, default=2)
+ap.add_argument("--only", default="")
+ap.add_argument("--skip-py", action="store_true")
+args = ap.parse_args()
+names = [n for n in SUITE if (not args.only or n in args.only.split(",")) and not (args.skip_py and SUITE[n][1])]
+py_slots = threading.Semaphore(args.py_jobs)
+logs = root / "tests" / "runs" / "suite"
+logs.mkdir(parents=True, exist_ok=True)
+
+
+def run(name):
+    cmd, uses_py = SUITE[name]
+    start = time.time()
+    if uses_py:
+        py_slots.acquire()
+    try:
+        out = logs / (name + ".txt")
+        with out.open("w", encoding="utf-8") as f:
+            code = subprocess.run(cmd, cwd=root, stdout=f, stderr=subprocess.STDOUT).returncode
+        text = out.read_text(encoding="utf-8", errors="replace")
+        ok = code == 0 and ("PASS" in text or "passed" in text.lower())
+        print(f"{'PASS' if ok else 'FAIL'} {name} ({time.time() - start:.0f} s){'' if ok else ' -> ' + str(out)}", flush=True)
+        return name, ok
+    finally:
+        if uses_py:
+            py_slots.release()
+
+
+# Py runs first: they are the longest.
+names.sort(key=lambda n: not SUITE[n][1])
+with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+    results = list(pool.map(run, names))
+failed = [n for n, ok in results if not ok]
+print(f"{len(results) - len(failed)}/{len(results)} passed" + (": failed " + ", ".join(failed) if failed else ""))
+sys.exit(1 if failed else 0)

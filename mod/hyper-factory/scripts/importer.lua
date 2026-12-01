@@ -1,0 +1,301 @@
+-- Factory Planner import: turn the player's open Factory Planner factory into a Hyper Factory plan.
+--
+-- Factory Planner's export lists, per line, the recipe, the machine and how many of it, modules, fuel and
+-- beacons, but not the exact speed, productivity or energy (Py TURD hidden beacons, research bonuses and
+-- beacon profiles are not in it). So each line is built once on a hidden surface, exactly as configured, and
+-- compiled from the live machine like a compressed one (ADR-006); then it is scaled to the planned machine
+-- count, rounded up. Furnaces pick their recipe by smelting, so a job can take a few ticks.
+--
+-- The result is like a blueprint: a plan and the list of machines, modules and beacons it needs. Nothing on
+-- the hidden surface is kept, and items used there to start furnaces never reach the factory.
+
+local C = require("scripts.compiler")
+
+local I = {}
+local SURFACE = "hyper-factory-scratch"
+local SPACING = 48
+local TIMEOUT = 600
+
+local function surface(force)
+  local s = game.surfaces[SURFACE]
+  if not s then
+    local ok, made = pcall(game.create_surface, SURFACE, {
+      default_enable_all_autoplace_controls = false,
+      autoplace_settings = { entity = { treat_missing_as_default = false, settings = {} },
+                             decorative = { treat_missing_as_default = false, settings = {} } },
+      no_enemies_mode = true,
+    })
+    s = ok and made or game.create_surface(SURFACE)
+    s.generate_with_lab_tiles = true
+    s.always_day = true
+    s.peaceful_mode = true
+  end
+  pcall(function() force.set_surface_hidden(s, true) end)
+  return s
+end
+
+local function qname(q)
+  if q == nil then return "normal" end
+  if type(q) == "string" then return q end
+  return q.name or "normal"
+end
+
+-- Lines of a packed Factory Planner floor and its subfloors, in order.
+local function collect(floor, out)
+  for _, l in ipairs(floor and floor.lines or {}) do
+    if l.class == "Floor" then collect(l, out)
+    elseif l.class == "Line" and l.active ~= false and l.machine and l.recipe then out[#out + 1] = l end
+  end
+end
+
+local function modules_of(set)
+  local list = {}
+  for _, m in ipairs(set and set.modules or {}) do
+    list[#list + 1] = { name = m.proto.name, quality = qname(m.quality_proto), count = m.amount or 1 }
+  end
+  return list
+end
+
+-- Read a Factory Planner line into a plain spec. Returns spec or nil, error.
+local function spec_of(l)
+  local m = l.machine
+  local s = {
+    recipe = l.recipe.proto.name,
+    machine = m.proto.name,
+    quality = qname(m.quality_proto),
+    amount = m.amount or 0,
+    modules = modules_of(m.module_set),
+  }
+  if not prototypes.recipe[s.recipe] then return nil, "recipe " .. s.recipe .. " does not exist" end
+  if not prototypes.entity[s.machine] then return nil, "machine " .. s.machine .. " does not exist" end
+  if m.fuel and m.fuel.proto then s.fuel = { name = m.fuel.proto.name, temperature = m.fuel.temperature } end
+  local b = l.beacon
+  if b and b.proto and b.proto.name ~= "" and (b.amount or 0) > 0 then
+    s.beacon = { name = b.proto.name, quality = qname(b.quality_proto), amount = b.amount,
+                 per_machine = b.amount_per_machine, modules = modules_of(b.module_set) }
+  end
+  return s
+end
+
+local function place_item(proto)
+  local items = proto.items_to_place_this
+  return items and items[1] and items[1].name, items and items[1] and (items[1].count or 1)
+end
+
+local function add_need(needs, index, name, quality, count)
+  if not name or count <= 0 then return end
+  local k = name .. "/" .. quality
+  if index[k] then needs[index[k]].count = needs[index[k]].count + count
+  else needs[#needs + 1] = { name = name, quality = quality, count = count }; index[k] = #needs end
+end
+
+-- Fill a furnace with two crafts of its recipe; fluids first (Py barrel machines need it).
+local function fill_furnace(e, recipe)
+  local r = prototypes.recipe[recipe]
+  for _, ing in pairs(r.ingredients) do
+    if ing.type == "fluid" then
+      local fp = prototypes.fluid[ing.name]
+      local t = math.max(fp.default_temperature, ing.minimum_temperature or -math.huge)
+      if ing.maximum_temperature then t = math.min(t, ing.maximum_temperature) end
+      pcall(e.insert_fluid, { name = ing.name, amount = ing.amount * 2, temperature = t })
+    end
+  end
+  for _, ing in pairs(r.ingredients) do
+    if ing.type == "item" then
+      pcall(function() e.get_inventory(defines.inventory.crafter_input).insert({ name = ing.name, count = math.max(1, math.ceil(ing.amount)) * 2 }) end)
+    end
+  end
+end
+
+local function build_line(s, spec, x, y, force)
+  local proto = prototypes.entity[spec.machine]
+  local e = s.create_entity({ name = spec.machine, quality = spec.quality, position = { x, y }, force = force, raise_built = true })
+  if not (e and e.valid) then return nil, "could not build " .. spec.machine end
+  local built = { machine = e, beacons = {}, spec = spec }
+  if e.type == "assembling-machine" then
+    local ok = pcall(function() e.set_recipe(spec.recipe) end)
+    if not ok or not e.get_recipe() then return built, spec.machine .. " does not take recipe " .. spec.recipe end
+  elseif e.type ~= "furnace" then
+    return built, spec.machine .. " is not an assembling machine or furnace"
+  end
+  local inv = e.get_inventory(defines.inventory.crafter_modules)
+  for _, m in ipairs(spec.modules) do
+    local n = inv and inv.insert({ name = m.name, quality = m.quality, count = m.count }) or 0
+    if n < m.count then return built, spec.machine .. " does not take " .. m.count .. "x " .. m.name end
+  end
+  if spec.fuel then
+    if prototypes.item[spec.fuel.name] and e.burner and e.burner.inventory then
+      e.burner.inventory.insert({ name = spec.fuel.name, count = 1 })
+    elseif prototypes.fluid[spec.fuel.name] then
+      local fp = prototypes.fluid[spec.fuel.name]
+      pcall(e.insert_fluid, { name = spec.fuel.name, amount = 100, temperature = spec.fuel.temperature or fp.default_temperature })
+    end
+  end
+  if spec.beacon then
+    -- All beacons on one spot next to the machine: script placement ignores collisions, and only how many
+    -- reach the machine matters for its effects (beacon profile).
+    local bp = prototypes.entity[spec.beacon.name]
+    if not bp then return built, "beacon " .. spec.beacon.name .. " does not exist" end
+    local box, bbox = proto.collision_box, bp.collision_box
+    local bx = x + box.right_bottom.x + (bbox.right_bottom.x - bbox.left_top.x) / 2 + 0.1
+    for _ = 1, math.ceil(spec.beacon.amount - 1e-6) do
+      local b = s.create_entity({ name = spec.beacon.name, quality = spec.beacon.quality, position = { bx, y }, force = force, raise_built = true })
+      if not b then return built, "could not build beacon " .. spec.beacon.name end
+      built.beacons[#built.beacons + 1] = b
+      local binv = b.get_inventory(defines.inventory.beacon_modules)
+      for _, m in ipairs(spec.beacon.modules) do
+        local n = binv and binv.insert({ name = m.name, quality = m.quality, count = m.count }) or 0
+        if n < m.count then return built, spec.beacon.name .. " does not take " .. m.count .. "x " .. m.name end
+      end
+    end
+  end
+  if e.type == "furnace" then fill_furnace(e, spec.recipe) end
+  return built, nil
+end
+
+local function cleanup(job)
+  for _, b in ipairs(job.built or {}) do
+    for _, x in ipairs(b.beacons or {}) do if x.valid then x.destroy() end end
+    if b.machine and b.machine.valid then b.machine.destroy() end
+  end
+  for _, x in ipairs(job.helpers or {}) do if x.valid then x.destroy() end end
+end
+
+-- Scale a one-machine step to n machines.
+local function scale(step, n)
+  for _, f in ipairs({ "speed", "power", "drain", "fuel_power", "heat_power", "count" }) do
+    if step[f] then step[f] = step[f] * n end
+  end
+  step.progress = 0
+  for k, v in pairs(step.machines or {}) do step.machines[k] = v * n end
+  for k, v in pairs(step.pollution_per_tick or {}) do step.pollution_per_tick[k] = v * n end
+end
+
+local function finish(job)
+  local force = job.force
+  local plan = { version = C.PLAN_VERSION, steps = {}, beacon_power = 0, escrow = {}, contents = {}, machine_count = 0, beacon_count = 0 }
+  local needs, index, errors, skipped = {}, {}, {}, {}
+  for i, b in ipairs(job.built) do
+    local spec = b.spec
+    local n = math.ceil(spec.amount - 1e-6)
+    -- Factory Planner leaves some lines at 0 machines (nothing needed, or unsolved): say so, never guess.
+    if n < 1 then skipped[#skipped + 1] = spec.recipe end
+    if n >= 1 then
+      local ents = { b.machine }
+      for _, x in ipairs(b.beacons) do ents[#ents + 1] = x end
+      local part, errs = C.compile_entities(ents, force)
+      if not part then
+        errors[#errors + 1] = string.format("line %d (%s): %s", i, spec.recipe, errs and errs[1] or "?")
+      else
+        for _, st in ipairs(part.steps) do scale(st, n); plan.steps[#plan.steps + 1] = st end
+        local item, per = place_item(prototypes.entity[spec.machine])
+        add_need(needs, index, item, spec.quality, n * (per or 1))
+        for _, m in ipairs(spec.modules) do add_need(needs, index, m.name, m.quality, n * m.count) end
+        plan.machine_count = plan.machine_count + n
+        if spec.beacon and #b.beacons > 0 then
+          -- Shared beacons: Factory Planner's beacons per machine ratio; otherwise every machine has its own.
+          local total = spec.beacon.per_machine and math.ceil(spec.beacon.per_machine * spec.amount - 1e-6) or spec.beacon.amount * n
+          plan.beacon_power = plan.beacon_power + part.beacon_power / #b.beacons * total
+          plan.beacon_count = plan.beacon_count + total
+          local bitem, bper = place_item(prototypes.entity[spec.beacon.name])
+          add_need(needs, index, bitem, spec.beacon.quality, total * (bper or 1))
+          for _, m in ipairs(spec.beacon.modules) do add_need(needs, index, m.name, m.quality, total * m.count) end
+        end
+      end
+    end
+  end
+  cleanup(job)
+  -- Blueprints of the factory list plan.escrow as what it needs.
+  for _, c in ipairs(needs) do plan.escrow[#plan.escrow + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  if #errors == 0 and #plan.steps == 0 then errors[1] = "the Factory Planner factory has no lines with machines" end
+  if #errors > 0 then return nil, errors end
+  local _, err = C.build(plan, 60, 4, 0, force)
+  if err then return nil, { err } end
+  return { plan = plan, needs = needs, skipped = skipped }, nil
+end
+
+--- Start importing the player's open Factory Planner factory. Returns a job id or nil, error.
+function I.start(player)
+  if not (script.active_mods["factoryplanner"] and remote.interfaces["fp-interface"]) then
+    return nil, "Factory Planner is not installed"
+  end
+  local ok, packed = pcall(remote.call, "fp-interface", "export_current_factory", player.index)
+  if not ok then return nil, "Factory Planner export failed: " .. tostring(packed) end
+  if not packed then return nil, "open a factory in Factory Planner first" end
+  local lines = {}
+  collect(packed.top_floor, lines)
+  if #lines == 0 then return nil, "the Factory Planner factory has no lines" end
+  local specs = {}
+  for i, l in ipairs(lines) do
+    local spec, err = spec_of(l)
+    if not spec then return nil, "line " .. i .. ": " .. err end
+    specs[#specs + 1] = spec
+  end
+  local s = surface(player.force)
+  storage.import_next = (storage.import_next or 0) + 1
+  local id = storage.import_next
+  -- Each job gets its own row of the hidden surface, so jobs never meet.
+  local y = (id % 256) * 128
+  local job = { id = id, player_index = player.index, force = player.force, name = packed.name, built = {}, helpers = {}, tick = game.tick }
+  for i = 1, #specs do s.request_to_generate_chunks({ (i - 1) * SPACING, y }, 1) end
+  s.force_generate_chunk_requests()
+  for i, spec in ipairs(specs) do
+    local x = (i - 1) * SPACING
+    -- One pole and one power source per line: no wires to connect.
+    for _, name in ipairs({ "hyper-factory-scratch-pole", "hyper-factory-scratch-power" }) do
+      local h = s.create_entity({ name = name, position = { x + (name:find("power") and 4 or 0), y + 20 }, force = player.force })
+      if h then
+        if h.type == "electric-energy-interface" then h.energy = 1e11 end
+        job.helpers[#job.helpers + 1] = h
+      end
+    end
+    local built, err = build_line(s, spec, x, y, player.force)
+    if built then job.built[#job.built + 1] = built end
+    if err then
+      cleanup(job)
+      return nil, "line " .. i .. " (" .. spec.recipe .. "): " .. err
+    end
+  end
+  storage.imports = storage.imports or {}
+  storage.imports[id] = job
+  return id, nil
+end
+
+--- Advance import jobs. `done(job, tags, errors)` is called once per finished job.
+function I.on_tick(tick, done)
+  if not storage.imports or not next(storage.imports) then return end
+  for id, job in pairs(storage.imports) do
+    local ready, failed = true, nil
+    for _, x in ipairs(job.helpers) do if x.valid and x.type == "electric-energy-interface" then x.energy = 1e11 end end
+    for _, b in ipairs(job.built) do
+      local e = b.machine
+      if not (e and e.valid) then failed = "a machine on the import surface was removed" break end
+      local hsrc = e.prototype.heat_energy_source_prototype
+      if hsrc then e.temperature = hsrc.max_temperature or 1000 end
+      if e.type == "furnace" then
+        local r = e.get_recipe()
+        if r then
+          if r.name ~= b.spec.recipe then failed = e.name .. " picked " .. r.name .. " instead of " .. b.spec.recipe break end
+          -- Stop it before it finishes a craft: clear its inputs and outputs.
+          for _, inv_id in ipairs({ defines.inventory.crafter_input, defines.inventory.crafter_output }) do
+            local inv = e.get_inventory(inv_id)
+            if inv then inv.clear() end
+          end
+        else
+          ready = false
+        end
+      end
+    end
+    if failed or (not ready and tick - job.tick > TIMEOUT) then
+      cleanup(job)
+      storage.imports[id] = nil
+      done(job, nil, { failed or "a furnace did not start; check its ingredients and energy" })
+    elseif ready then
+      storage.imports[id] = nil
+      local tags, errors = finish(job)
+      done(job, tags, errors)
+    end
+  end
+end
+
+return I

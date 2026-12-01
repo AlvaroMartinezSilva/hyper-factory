@@ -113,3 +113,11 @@ The user proposed partial multi-step progress: run the steps whose inputs are pr
 - **Save and load.** `tests/run_saveload.py` runs the fluid chain on an isolated headless server, saves at tick 900, and loads it in a new process: crafts 12 before the save, 24 after 900 more ticks, every ledger exact, the fluid stash kept.
 - **Py coverage:** 6,840 of 6,937 (98.6 %). Left out: 96 mega-farm recipes (a rocket silo that grows ore for harvesters) and 1 furnace test limit.
 - **Decided not to compress:** mining drills (they depend on the ore under them), labs (they work on the force's current research, and they cost little UPS), rocket silos.
+
+## 2026-12-01: 0.5.0, Factory Planner import
+
+- **Import from Factory Planner** (shortcut or `/hf-import-fp`). Factory Planner's export lists each line's recipe, machine and count, modules, fuel and beacons, but not the real speed, productivity or energy (Py hidden TURD beacons, research). So each line is built once on a hidden surface, compiled from the live machine like a compressed one (ADR-006), and scaled to Factory Planner's machine count rounded up. Furnaces are filled and pick their recipe by smelting. The result works like a blueprint: a plan plus the machines, modules and beacons it needs. Nothing from the hidden surface reaches the factory.
+  - Lines with 0 machines in Factory Planner are skipped, and the player is told which. Factory Planner 2.1.22 leaves some Py glassworks lines at 0 machines (anti-reflex-glass, crude-mirror, crude-mirror-2) even with natural gas as fuel; the cause is in Factory Planner's solver and was not investigated further.
+  - Test `fpvanilla`: gears in assembling machines 2 with speed modules and two beacons each, plus coal stone furnaces. Speed 1.6864 per machine, equal to a native machine; Factory Planner's rate agrees; it needs exactly 2 machines, 12 speed modules, 4 beacons and 32 furnaces; placed and fed, it made 100 gears.
+  - Test `pyfp`, three lines in one run: breeder with creature module (speed equal to a native machine with Py hidden beacons), glassworks burning natural gas (15 machines), heat electric furnace (heat per tick equals machine energy).
+- **Faster tests.** `tests/run_all.py` runs the suite in parallel (Py runs limited to 2 at once for memory); in-game tests check several points per run.
