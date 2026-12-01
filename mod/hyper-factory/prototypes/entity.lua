@@ -33,7 +33,7 @@ local function factory(s)
     corpse = "big-remnants",
     collision_box = { { -half + 0.1, -half + 0.1 }, { half - 0.1, half - 0.1 } },
     selection_box = { { -half, -half }, { half, half } },
-    selection_priority = 40,
+    selection_priority = 60,
     energy_source = {
       type = "electric",
       usage_priority = "secondary-input",
@@ -104,7 +104,8 @@ local function port(name, tint, art)
   p.hidden = true
   p.minable = nil
   p.inventory_size = 32
-  p.inventory_type = "normal"
+  -- Slot filters and the limit bar, like the original's container (the inventory's filter button).
+  p.inventory_type = "with_filters_and_bar"
   p.gui_mode = "none"
   -- Inserters must be able to use the ports, so no "no-automated-item-*" flags.
   p.flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "placeable-off-grid", "not-flammable" }
@@ -137,7 +138,7 @@ local function fluid_port(name, tint)
   p.collision_box = { { -0.35, -0.35 }, { 0.35, 0.35 } }
   p.collision_mask = { layers = {} }
   p.selection_box = { { -0.5, -0.5 }, { 0.5, 0.5 } }
-  p.selection_priority = 60
+  p.selection_priority = 70
   p.max_health = 1000
   p.fluid_box = {
     volume = 1000,
@@ -169,7 +170,7 @@ local function heat_port(name, tint)
   p.collision_box = { { -0.35, -0.35 }, { 0.35, 0.35 } }
   p.collision_mask = { layers = {} }
   p.selection_box = { { -0.5, -0.5 }, { 0.5, 0.5 } }
-  p.selection_priority = 60
+  p.selection_priority = 70
   p.max_health = 1000
   p.heat_buffer = {
     max_temperature = 5000,
@@ -196,6 +197,61 @@ data:extend({
   { type = "custom-input", name = "hyper-factory-pause", key_sequence = "SHIFT + P", consuming = "none", order = "a" },
   { type = "custom-input", name = "hyper-factory-management", key_sequence = "CONTROL + SHIFT + F", consuming = "none", order = "b" },
 })
+
+-- The input is a requester chest: the building keeps fixed slots (one filtered group of slots per item it consumes) and
+-- one logistic request section that robots fill (scripts/factory.lua, request_inputs). Same invisible look as the ports.
+local REQUEST_SLOTS = 48
+local function request_port(name)
+  local base = data.raw["logistic-container"] and data.raw["logistic-container"]["requester-chest"]
+  if not base then return nil end
+  local p = table.deepcopy(base)
+  p.name = name
+  p.hidden = true
+  p.minable = nil
+  p.fast_replaceable_group = nil
+  p.next_upgrade = nil
+  p.logistic_mode = "requester"
+  p.max_logistic_slots = REQUEST_SLOTS
+  p.inventory_size = REQUEST_SLOTS
+  p.inventory_type = "with_filters_and_bar"
+  p.use_exact_mode = true
+  p.picture = { layers = { { filename = "__core__/graphics/empty.png", width = 1, height = 1 } } }
+  p.animation = nil
+  p.flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "placeable-off-grid", "not-flammable" }
+  p.collision_mask = { layers = {} }
+  p.selection_priority = 55
+  p.max_health = 1000
+  p.render_not_in_network_icon = false
+  p.icons = { { icon = "__base__/graphics/icons/requester-chest.png", icon_size = 64, tint = { r = 0.4, g = 1, b = 0.4, a = 1 } } }
+  p.icon = nil
+  return p
+end
+
+-- The two item inventories of a building of n tiles (scripts/factory.lua): the input is the building minus its east
+-- column, the output is that column. Fluid and heat ports sit above them (higher selection priority).
+for _, s in ipairs(SIZES) do
+  local n = s.size
+  local input = port("hyper-factory-in-" .. n, { r = 0.4, g = 1, b = 0.4, a = 1 })
+  local w, hh = (n - 1) / 2, n / 2
+  input.localised_name = { "", { "entity-name." .. s.name }, " (input)" }
+  input.collision_box = { { -w + 0.15, -hh + 0.15 }, { w - 0.15, hh - 0.15 } }
+  input.selection_box = { { -w, -hh }, { w, hh } }
+  input.selection_priority = 55
+  local output = port("hyper-factory-out-" .. n, { r = 1, g = 0.55, b = 0.3, a = 1 })
+  output.localised_name = { "", { "entity-name." .. s.name }, " (output)" }
+  output.collision_box = { { -0.35, -hh + 0.15 }, { 0.35, hh - 0.15 } }
+  output.selection_box = { { -0.5, -hh }, { 0.5, hh } }
+  output.selection_priority = 50
+  local request = request_port("hyper-factory-in-req-" .. n)
+  if request then
+    request.localised_name = input.localised_name
+    request.collision_box = input.collision_box
+    request.selection_box = input.selection_box
+    data:extend({ input, request, output })
+  else
+    data:extend({ input, output })
+  end
+end
 
 data:extend({
   heat_port("hyper-factory-heat-input", { r = 1, g = 0.5, b = 0.4, a = 1 }),

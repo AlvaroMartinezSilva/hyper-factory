@@ -27,6 +27,8 @@ Solar light was measured on real panels: 1000, 750, 500, 250, 0 J/tick at daytim
 5. The grid pays the rest. Anything the grid cannot give slows every consumer equally (`satisfaction`).
 6. Unused free or generated energy refills the reserve, up to its capacity; what does not fit is counted as lost, never exported to the grid.
 
+7. **Storage only.** A plan with accumulators and no steps charges the reserve from the grid buffer (up to the accumulators' flow limit) when this update exported nothing; with power export on, the reserve instead serves what the grid asks. The energy taken from the grid is `result.stored` and is part of `energy_grid`. Covered by the `accumulators` scenario.
+
 Conservation is exact, checked in unit tests over 60 mixed updates and in the `power` and `solar` scenarios:
 
 `energy_grid + free + generated + reserve_before = energy_used + reserve_after + energy_lost`

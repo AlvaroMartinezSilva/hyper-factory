@@ -189,3 +189,17 @@ The owner asked for Super Factory's features working under Pyanodons, research i
 - Factory Planner mining lines (`impostor-<ore>`) are no longer dropped: the importer places a resource patch under the drill on the hidden surface and measures it like any other line. Covered by `fpmining`.
 
 - Every plan line in the library is edited in place: type a count and press Enter, or use -, + and x. Machines, modules and the line's own beacons follow; a line in a plan whose beacons were captured together cannot be resized. Covered by `lines` and `fpvanilla`.
+
+- Building window like the original's: centered window with title bar, status and metric cards, tabs, and rates per tick, second or minute. Power shows only when the plan has power equipment. Covered by `gui`, `lines`.
+
+- Two item inventories (input and output) with the slot filters and bar; "Insert from inventory" moves missing machines, ingredients and fuel. Covered by `buffer`, `gui`.
+
+- Byproduct limits and the final product, also for items the factory uses inside. Covered by `buffer`.
+
+- Renewable power equipment is registered by itself; a plan of accumulators only stores grid energy. Covered by `autopower`, `accumulators`.
+
+- The input is a requester chest with fixed filtered slots and one logistic request section; old inputs migrate. Covered by `requests`, `robots`.
+
+- The building can be mined and clicked again (selection priority); mining no longer fails on fractional buffered items.
+
+- Fixed in the GUI: unique element names for the limit and star buttons (`burnloop` opened the window with several byproducts).

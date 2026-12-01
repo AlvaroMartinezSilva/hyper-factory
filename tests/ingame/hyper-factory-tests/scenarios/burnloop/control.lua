@@ -44,7 +44,39 @@ script.on_event(defines.events.on_tick, function(e)
     -- Native rates: copper drill 0.25 ore/s, furnace 0.3125 plates/s (needs 0.3125 ore/s), so the furnace is fed
     -- by the drill: about 0.25 plates/s minus the start-up.
     check(out_count("copper-plate") > 10, "plates in the output port: " .. out_count("copper-plate"))
+  elseif storage.fed and e.tick == storage.fed + 24000 then
+    -- The coal drill makes more than the three machines burn: once the inner buffer (a stack) is full, the
+    -- surplus goes to the output port and the drill keeps going.
+    local i = info()
+    local p, c = i.totals.produced, i.totals.consumed
+    local mined = p["coal/normal"] or 0
+    say(string.format("RESULT after 400 s: status=%s coal mined=%d burned=%.1f out coal=%d plates=%d", tostring(i.status),
+      mined, c["coal/normal"] or 0, out_count("coal"), out_count("copper-plate")))
+    check(i.status == "working", "still working: " .. tostring(i.status))
     check(out_count("coal") > 0, "surplus coal goes out")
+    check(mined > 0.9 * 0.25 * 400, "the coal drill never stopped: " .. mined)
+    -- The window: a burner-only plan has no power tab or card; rates switch between per tick, second and minute.
+    local player = game.players[1]
+    player.teleport({ 20.5, 4.5 })
+    player.selected = player.surface.find_entity("hyper-factory", { 20.5, 0.5 })
+    remote.call(HF, "open_building", player.index)
+    local function find(el, name)
+      if el.name:gsub("__%d+$", "") == name then return el end
+      for _, ch in pairs(el.children) do local r = find(ch, name) if r then return r end end
+    end
+    local function has_text(el, needle)
+      if type(el.caption) == "string" and el.caption:find(needle, 1, true) then return true end
+      for _, ch in pairs(el.children) do if has_text(ch, needle) then return true end end
+      return false
+    end
+    local w = player.gui.screen["hyper_factory_panel"]
+    check(w and not find(w, "hyper_factory_tab_power") and not has_text(w, "Live power"), "no power tab or card for burners")
+    check(has_text(w, "Per minute"), "rates per minute by default")
+    remote.call(HF, "gui_click", find(w, "hyper_factory_rate_tick"), player.index)
+    w = player.gui.screen["hyper_factory_panel"]
+    check(has_text(w, "Per tick") and find(w, "hyper_factory_rate_tick").toggled, "rates per tick")
+    remote.call(HF, "gui_click", find(w, "hyper_factory_rate_second"), player.index)
+    check(has_text(player.gui.screen["hyper_factory_panel"], "Per second"), "rates per second")
     say("ASSERTIONS PASSED")
     script.finish_test(true)
   end

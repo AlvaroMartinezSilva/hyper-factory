@@ -72,7 +72,7 @@ script.on_init(function()
   t.ins_in.pickup_position = { 76.5, 0.5 }; t.ins_in.drop_position = { 78.5, 0.5 }
   t.ins_out.pickup_position = { 82.5, 0.5 }; t.ins_out.drop_position = { 84.5, 0.5 }
   local info = remote.call(HF, "info", t.id)
-  check(info.ports == 16, "expected 16 ports, got " .. tostring(info.ports))
+  check(info.ports == 2, "expected the input and the output inventory, got " .. tostring(info.ports))
   t.input = info.input
   t.output = info.output
   t.fed_native, t.fed_factory = 0, 0
@@ -161,7 +161,7 @@ script.on_event(defines.events.on_tick, function(e)
     end
     check(ground["assembling-machine-2"] == 3, "machines not returned: " .. serpent.line(ground))
     check(ground["speed-module"] == 2, "modules not returned")
-    check(ground["hyper-factory"] == 1, "frame not returned")
+    check(ground["hyper-factory"] == 1, "frame not returned: " .. serpent.line(ground))
     check(remote.call(HF, "count") == 0, "factory not forgotten")
     say("ASSERTIONS PASSED")
     script.finish_test(true)

@@ -64,8 +64,8 @@ script.on_event(defines.events.on_tick, function(e)
   elseif e.tick == 1381 then
     local info = remote.call(HF, "info", storage.id)
     check(info.fluid_in["water/fluid"] and info.fluid_in["water/fluid"].valid, "a water port appeared: " .. serpent.line(table_size(info.fluid_in)))
-    -- The frame has a fixed number of port positions; the water pipe takes one of them.
-    check(info.ports == storage.ports1, "port positions stay fixed: " .. storage.ports1 .. " -> " .. info.ports)
+    -- The two item inventories stay; each new fluid port is one more.
+    check(info.ports == storage.ports1 + table_size(info.fluid_in) + table_size(info.fluid_out), "item inventories stay: " .. storage.ports1 .. " -> " .. info.ports)
     check(info.input and info.input.valid, "the linked input inventory survived the relayout")
     check(info.plan.power and #info.plan.power == 3, "three power entries: " .. serpent.line(info.plan.power))
     local ok, err = remote.call(HF, "remove_power", storage.id, 1)    -- the panels

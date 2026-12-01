@@ -34,7 +34,7 @@ script.on_init(function()
   check(info.status ~= nil and not tostring(info.status):find("invalid"), "status " .. tostring(info.status))
   local fin, fout = info.fluid_in, info.fluid_out
   check(fin["water/fluid"] and fin["petroleum-gas/fluid"] and fout["sulfuric-acid/fluid"], "fluid ports " .. serpent.line({ fin, fout }))
-  check(info.ports == 16, "16 ports in total, got " .. info.ports)
+  check(info.ports == 5, "2 item + 3 fluid ports in total, got " .. info.ports)
 
   -- One infinity pipe right outside each fluid input port, on the side the port opens to.
   local function outside(port)

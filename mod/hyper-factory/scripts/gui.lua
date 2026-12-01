@@ -87,7 +87,7 @@ local function number_cell(parent, caption, color)
   return l
 end
 
-local function table_of(body, heading, headers)
+local function table_of(body, heading, headers, widths)
   local h = body.add({ type = "label", caption = heading, style = "caption_label" })
   h.style.top_margin = 8
   local t = body.add({ type = "table", column_count = #headers, draw_horizontal_lines = true })
@@ -97,30 +97,71 @@ local function table_of(body, heading, headers)
     local l = t.add({ type = "label", caption = caption })
     l.style.font = "default-semibold"
     l.style.font_color = { r = 0.88, g = 0.88, b = 0.84 }
-    if i == 1 then l.style.width = 280 else l.style.minimal_width, l.style.maximal_width = 96, 96; l.style.horizontal_align = "right" end
+    local w = widths and widths[i]
+    if i == 1 then l.style.width = w or 280 else l.style.minimal_width, l.style.maximal_width = w or 96, w or 96; l.style.horizontal_align = "right" end
   end
   return t
 end
 
-local function products_section(body, rows)
+-- Rates are shown per tick, per second or per minute, as each player picks (flows are per minute).
+local UNITS = { { "tick", "/tick", "Per tick", 3600 }, { "second", "/s", "Per second", 60 }, { "minute", "/min", "Per minute", 1 } }
+local function rate_unit(player)
+  storage.ui_rate = storage.ui_rate or {}
+  local u = storage.ui_rate[player.index]
+  for _, x in ipairs(UNITS) do if x[1] == u then return x end end
+  return UNITS[3]
+end
+local function rate_text(per_minute, unit)
+  local v = per_minute / unit[4]
+  if v ~= 0 and math.abs(v) < 0.01 then return string.format("%.4f", v) end
+  return compact(v)
+end
+
+-- Products: what is held in the output inventory, a buffer limit for each byproduct and a star that marks the final
+-- product, which is never limited (scripts/factory.lua, F.set_buffer / F.set_final).
+local function products_section(body, rows, unit, f, id)
   if #rows == 0 then body.add({ type = "label", caption = "No entries in this category." }).style.font_color = MUTED return end
-  local t = table_of(body, "Products and byproducts (" .. #rows .. ")", { "Name", "Per minute", "In stock" })
-  for _, r in ipairs(rows) do
+  local inv = f.output and f.output.valid and f.output.get_inventory(defines.inventory.chest)
+  local widths = { 190, 78, 78, 70, 40 }
+  local note = body.add({ type = "label", caption = "Mark one product as final with the star: it is never limited. For a byproduct, type the most you want to keep (output inventory included); its machines stop when it is reached. Empty means no limit." })
+  note.style.font_color = MUTED
+  local t = table_of(body, "Products and byproducts (" .. #rows .. ")", { "Name", unit[3], "Held", "Limit", "Final" }, widths)
+  for i, r in ipairs(rows) do
     local sprite, quality, name = describe_key(r.key)
-    icon_cell(t, sprite, quality, name, 280)
-    number_cell(t, compact(r.rate))
-    number_cell(t, compact(r.stock + r.pending), r.pending > 0 and WARN or nil).tooltip =
-      r.pending > 0 and ("Waiting for output space: " .. compact(r.pending)) or nil
+    icon_cell(t, sprite, quality, name, widths[1])
+    number_cell(t, rate_text(r.rate, unit)).style.minimal_width = widths[2]
+    local name_, q_ = C.split(r.key)
+    local held = r.pending + ((inv and not C.is_fluid(r.key)) and inv.get_item_count({ name = name_, quality = q_ }) or 0)
+    local hl = number_cell(t, compact(held), r.pending > 0 and WARN or nil)
+    hl.style.minimal_width, hl.style.maximal_width = widths[3], widths[3]
+    hl.tooltip = r.pending > 0 and ("Waiting for output space: " .. compact(r.pending)) or nil
+    local final = f.final == r.key
+    local inside = f.compiled and f.compiled.internal and f.compiled.internal[r.key] and not (f.compiled.spill and f.compiled.spill[r.key])
+    if C.is_fluid(r.key) or final or inside then
+      local l = t.add({ type = "label", caption = final and "no limit" or "-" })
+      if inside then l.tooltip = "The factory also uses this inside, so it is not limited." end
+      l.style.minimal_width, l.style.maximal_width = widths[4], widths[4]
+      l.style.horizontal_align = "right"
+      l.style.font_color = MUTED
+    else
+      local tf = t.add({ type = "textfield", name = "hyper_factory_buffer_" .. i, numeric = true, allow_decimal = false, allow_negative = false,
+        text = f.buffer and f.buffer[r.key] and tostring(f.buffer[r.key]) or "", tags = { factory = id, key = r.key },
+        tooltip = "Most of this byproduct to keep (output inventory included). Empty: no limit." })
+      tf.style.width = widths[4]
+    end
+    local star = t.add({ type = "button", name = "hyper_factory_final_" .. i, caption = "*", style = "mini_button", toggled = final,
+      tags = { factory = id, key = r.key }, tooltip = final and "The final product. Click to unmark it." or "Mark as the final product (never limited)" })
+    star.style.minimal_width, star.style.width = widths[5], widths[5]
   end
 end
 
-local function ingredients_section(body, rows)
+local function ingredients_section(body, rows, unit)
   if #rows == 0 then body.add({ type = "label", caption = "No entries in this category." }).style.font_color = MUTED return end
-  local t = table_of(body, "Ingredients (" .. #rows .. ")", { "Name", "Need per minute", "Buffered" })
+  local t = table_of(body, "Ingredients (" .. #rows .. ")", { "Name", "Need " .. unit[3]:lower(), "Buffered" })
   for _, r in ipairs(rows) do
     local sprite, quality, name = describe_key(r.key)
     icon_cell(t, sprite, quality, name, 280)
-    number_cell(t, compact(r.rate))
+    number_cell(t, rate_text(r.rate, unit))
     number_cell(t, compact(r.stock), r.stock <= 0 and WARN or nil)
   end
 end
@@ -170,7 +211,7 @@ function G.power_section(frame, f, id)
   end
   if f.plan.power and #f.plan.power > 0 then
     local b = frame.add({ type = "button", name = "hyper_factory_export", tags = { factory = id },
-      caption = f.export and "Export surplus power to the grid: ON" or "Export surplus power to the grid: OFF",
+      caption = F.exporting(f) and "Export surplus power to the grid: ON" or "Export surplus power to the grid: OFF",
       tooltip = "When on, what the factory's own power equipment makes beyond its needs goes to the electric network the building is connected to. Generators burn fuel only for the power the network actually takes." })
     b.style.top_margin = 4
   end
@@ -246,11 +287,34 @@ local function card(parent, width, caption, value, fraction, color)
   return c, left, right
 end
 
+-- Old versions (0.7) left windows in saves under other names or anchors, which then showed stale data next to
+-- the port inventories. Anything of ours in the relative layer is removed with the current bar.
+local function ours(el)
+  local n = el.name or ""
+  return n:find("^hyper_factory") or n:find("^hf_") or (el.tags and el.tags.factory) or el.caption == "Hyper Factory"
+end
+
+--- A buffer limit typed into the products table (the field keeps what is typed; no rebuild while typing).
+function G.on_text(event)
+  local el = event.element
+  if not (el and el.valid and el.name:find("^hyper_factory_buffer_")) then return end
+  F.set_buffer(el.tags.factory, el.tags.key, tonumber(el.text))
+end
+
 function G.close(player)
   local old = player.gui.screen[NAME]
   if old then old.destroy() end
-  local back = player.gui.relative[BACK]
-  if back then back.destroy() end
+  for _, el in pairs(player.gui.relative.children) do
+    if el.valid and ours(el) then el.destroy() end
+  end
+end
+
+--- Remove every window of this mod a player has (after a mod update; old saves may hold stale ones).
+function G.purge(player)
+  G.close(player)
+  for _, el in pairs(player.gui.screen.children) do
+    if el.valid and (el.name or ""):find("^hyper_factory") and el.name ~= "hyper_factory_management" then el.destroy() end
+  end
 end
 
 function G.open(player, id)
@@ -361,24 +425,42 @@ function G.open(player, id)
     local metrics = frame.add({ type = "flow", direction = "horizontal" })
     metrics.style.horizontal_spacing = 8
     metrics.style.top_margin = 6
-    local half = math.floor((WIDTH - 20 - 8) / 2)
+    -- Power is shown only when the plan uses electricity or carries power equipment (burner-only and
+    -- heat-only plans have nothing to show there).
+    local max_w = f.compiled and f.compiled.max_power * 60 or 0
+    local has_power = max_w > 0 or (f.plan.power and #f.plan.power > 0)
+    local half = has_power and math.floor((WIDTH - 20 - 8) / 2) or (WIDTH - 20)
     local running = f.multiplier or 0
     card(metrics, half, string.format("Copies running %d / %d", running, n), string.format("x%d", running), running / math.max(1, n), OK)
-    local max_w = f.compiled and f.compiled.max_power * 60 or 0
-    local draw = 0
-    if f.last and not f.paused then draw = watts(f.last.energy_grid or 0, f.last.dt or 0) + watts((f.last.generated or 0) + (f.last.free_used or 0), f.last.dt or 0) end
-    local _, _, pr = card(metrics, half, "Live power", power_text(draw) .. " / " .. power_text(max_w), max_w > 0 and draw / max_w or 0, BLUE)
-    pr.tooltip = "Current draw (own generation included) / power at full speed"
+    if has_power then
+      local draw = 0
+      if f.last and not f.paused then draw = watts(f.last.energy_grid or 0, f.last.dt or 0) + watts((f.last.generated or 0) + (f.last.free_used or 0), f.last.dt or 0) end
+      local _, _, pr = card(metrics, half, "Live power", power_text(draw) .. " / " .. power_text(max_w), max_w > 0 and draw / max_w or 0, BLUE)
+      pr.tooltip = "Current draw (own generation included) / power at full speed"
+    end
 
-    -- Filter tabs.
+    -- Filter tabs, and the unit of the rates on the right.
     local tab = current_tab(player, f)
+    if tab == "power" and not has_power then tab = "overview" end
     local tabs = frame.add({ type = "flow", direction = "horizontal" })
     tabs.style.horizontal_spacing = 4
     tabs.style.top_margin = 8
+    tabs.style.vertical_align = "center"
     for _, t in ipairs(TABS) do
-      local b = tabs.add({ type = "button", name = "hyper_factory_tab_" .. t[1], caption = t[2], tags = { factory = id, tab = t[1] } })
-      b.style.minimal_width = 0
-      b.toggled = t[1] == tab
+      if t[1] ~= "power" or has_power then
+        local b = tabs.add({ type = "button", name = "hyper_factory_tab_" .. t[1], caption = t[2], tags = { factory = id, tab = t[1] } })
+        b.style.minimal_width = 0
+        b.toggled = t[1] == tab
+      end
+    end
+    local tsp = tabs.add({ type = "empty-widget" })
+    tsp.style.horizontally_stretchable = true
+    local unit = rate_unit(player)
+    for _, u in ipairs(UNITS) do
+      local b = tabs.add({ type = "button", name = "hyper_factory_rate_" .. u[1], caption = u[2], tags = { factory = id, unit = u[1] },
+        tooltip = "Show rates " .. u[3]:lower(), style = "mini_button" })
+      b.style.minimal_width, b.style.width = 44, 44
+      b.toggled = u == unit
     end
 
     -- Body.
@@ -393,11 +475,11 @@ function G.open(player, id)
     elseif f.compiled and f.state then
       local products, ingredients = net_flows(f)
       if tab == "overview" then
-        products_section(body, products)
-        ingredients_section(body, ingredients)
+        products_section(body, products, unit, f, id)
+        ingredients_section(body, ingredients, unit)
         equipment_section(body, f)
-      elseif tab == "products" then products_section(body, products)
-      elseif tab == "ingredients" then ingredients_section(body, ingredients)
+      elseif tab == "products" then products_section(body, products, unit, f, id)
+      elseif tab == "ingredients" then ingredients_section(body, ingredients, unit)
       else equipment_section(body, f) end
     else
       body.add({ type = "label", caption = "Not running: " .. tostring(f.status) })
@@ -419,10 +501,10 @@ function G.open(player, id)
     tooltip = "Open the output port to collect finished products" }).style.minimal_width = 0
   local fsp = footer.add({ type = "empty-widget" })
   fsp.style.horizontally_stretchable = true
+  -- Only while the building still lacks equipment; with everything in place the button would just sit greyed out.
   if f.plan then
-    footer.add({ type = "button", name = "hyper_factory_take_equipment", caption = "Insert equipment from inventory", tags = { factory = id },
-      tooltip = "Move the machines, modules and beacons this building still lacks from your inventory to its input port",
-      enabled = f.missing ~= nil }).style.minimal_width = 0
+    footer.add({ type = "button", name = "hyper_factory_take_equipment", caption = "Insert from inventory", tags = { factory = id },
+      tooltip = "Move into the input port what the building lacks and what its machines consume (ingredients, fuel such as coal), up to two stacks of each" }).style.minimal_width = 0
   end
 
   frame.force_auto_center()
@@ -439,7 +521,11 @@ end
 function G.inventory_bar(player, id, entity)
   G.close(player)
   local t = defines.relative_gui_type
-  local gui = (entity and entity.valid and entity.type == "pipe-to-ground") and (t.pipe_to_ground_gui or t.pipe_gui or t.linked_container_gui) or t.linked_container_gui
+  local gui = t.linked_container_gui
+  if entity and entity.valid then
+    if entity.type == "pipe-to-ground" then gui = t.pipe_to_ground_gui or t.pipe_gui or t.linked_container_gui
+    elseif entity.type == "logistic-container" then gui = t.logistic_gui or t.container_gui or gui end
+  end
   local frame = player.gui.relative.add({ type = "frame", name = BACK, direction = "vertical", caption = "Hyper Factory",
     anchor = { gui = gui, position = defines.relative_gui_position.right }, tags = { factory = id } })
   frame.add({ type = "button", name = "hyper_factory_back_to_panel", caption = "Back to the factory window", tags = { factory = id } })
@@ -504,11 +590,19 @@ function G.on_click(event)
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_take_equipment" then
     local moved = F.take_equipment(el.tags.factory, player)
-    if moved == 0 then player.print("You carry none of the missing machines, modules or beacons.") end
+    if moved == 0 then player.print("You carry nothing this building needs (missing machines, ingredients or fuel).") end
     G.open(player, el.tags.factory)
   elseif name:find("^hyper_factory_tab_") then
     storage.ui_tab = storage.ui_tab or {}
     storage.ui_tab[player.index] = el.tags.tab
+    G.open(player, el.tags.factory)
+  elseif name:find("^hyper_factory_rate_") then
+    storage.ui_rate = storage.ui_rate or {}
+    storage.ui_rate[player.index] = el.tags.unit
+    G.open(player, el.tags.factory)
+  elseif name:find("^hyper_factory_final_") then
+    local f = storage.factories[el.tags.factory]
+    if f then F.set_final(el.tags.factory, f.final ~= el.tags.key and el.tags.key or nil) end
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_pause" then
     local f = storage.factories[el.tags.factory]
@@ -516,7 +610,7 @@ function G.on_click(event)
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_export" then
     local f = storage.factories[el.tags.factory]
-    if f then F.set_export(el.tags.factory, not f.export) end
+    if f then F.set_export(el.tags.factory, not F.exporting(f)) end
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_open_management" then
     G.close(player)

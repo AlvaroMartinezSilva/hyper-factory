@@ -59,6 +59,12 @@ end
 local function room(compiled, state, key)
   local cap = compiled.cap[key] or 0
   local held = compiled.internal[key] and get(state.pool, key) or get(state.pending, key)
+  -- A surplus item made inside overflows to the output (E.update), so the pending output's room counts too.
+  if compiled.spill and compiled.spill[key] then
+    -- The pending side may carry a player's limit on what the output holds (compiled.cap_out, set by the caller).
+    local out_cap = compiled.cap_out and compiled.cap_out[key] or cap
+    return max(0, cap - held) + max(0, out_cap - get(state.pending, key))
+  end
   return max(0, cap - held)
 end
 
@@ -67,17 +73,28 @@ end
 -- the surplus (under one craft per step) lands in the reserve slack and is used next update.
 local function run_level(compiled, state, level, dt, f, avail, budget, result, round_up)
   local steps = compiled.steps
-  local want, crafts = {}, {}
+  local want, crafts, can_start = {}, {}, {}
 
   -- 1. What each step could do this update if nothing else limited it.
   for _, i in ipairs(level) do
     local st = steps[i]
     local w = floor(state.progress[i] + st.rate * dt * f + EPS)
     if round_up and f < 1 then w = math.ceil(state.progress[i] + st.rate * dt * f - EPS) end
+    -- A step only works towards a craft it could finish: the ingredients and the room for one craft are there,
+    -- like a native machine that starts a craft only with its ingredients in and its output not full.
+    local ok = true
+    for _, ing in ipairs(st.ingredients) do
+      if get(avail, ing.key) + EPS < ing.amount then ok = false break end
+    end
     -- Back-pressure: never start crafts whose results cannot be stored.
     for _, p in ipairs(st.products) do
-      if p.max > 0 then w = min(w, floor(room(compiled, state, p.key) / p.max)) end
+      if p.max > 0 then
+        local r = floor(room(compiled, state, p.key) / p.max)
+        w = min(w, r)
+        if r < 1 then ok = false end
+      end
     end
+    can_start[i] = ok
     want[i] = max(0, w)
   end
 
@@ -129,7 +146,7 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result, r
     local old = state.progress[i]
     local full = old + st.rate * dt * f
     local advance
-    if n >= want[i] and n == floor(full + EPS) then
+    if n >= want[i] and n == floor(full + EPS) and (n > 0 or can_start[i]) then
       state.progress[i] = max(0, full - n)        -- unconstrained: keep partial work
       advance = st.rate * dt * f
     else
@@ -163,8 +180,14 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result, r
         if whole > 0 then
           add(result.produced, p.key, whole)
           if compiled.internal[p.key] then
-            add(state.pool, p.key, whole)
-            add(avail, p.key, whole)          -- usable by later levels this same update
+            local keep = whole
+            if compiled.spill and compiled.spill[p.key] then
+              -- Whole items only: the pool holds fractional fuel left after burning.
+              keep = min(whole, max(0, math.ceil((compiled.cap[p.key] or 0) - get(state.pool, p.key) - EPS)))
+              add(state.pending, p.key, whole - keep)
+            end
+            add(state.pool, p.key, keep)
+            add(avail, p.key, keep)           -- usable by later levels this same update
           else
             add(state.pending, p.key, whole)
           end
@@ -305,6 +328,19 @@ function E.update(compiled, state, dt, snapshot)
     end
   else
     result.energy_grid = result.energy
+  end
+
+  -- Storage only: a plan without machines but with accumulators charges them from the grid, whenever the grid is not
+  -- asking for power from the factory (then the reserve feeds it instead), up to the accumulators' flow limit.
+  result.stored = 0
+  if pw and #compiled.steps == 0 and (pw.reserve_cap or 0) > 0 and (result.exported or 0) <= EPS then
+    local reserve = state.reserve or 0
+    local take = min(max(0, grid - result.energy_grid), max(0, pw.reserve_cap - reserve), (pw.charge_per_tick or 0) * dt + (pw.slack or 0))
+    if take > 0 then
+      state.reserve = reserve + take
+      result.energy_grid = result.energy_grid + take
+      result.stored = take
+    end
   end
   return result
 end

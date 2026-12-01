@@ -1122,6 +1122,16 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
     -- (found with Pyanodons numal-mk02: 15 barrels per craft).
     cap[k] = math.max(stack, 2 * (biggest[k] or 0), math.ceil((flow[k] or 0) * buffer_intervals))
   end
+  -- Items made inside and also used inside, but made faster than used (coal mined by burner drills that burn part of
+  -- it): what the internal buffer cannot hold goes to the output port instead of stopping the producer.
+  local net, spill = {}, {}
+  for _, st in ipairs(steps) do
+    for _, p in ipairs(st.products) do net[p.key] = (net[p.key] or 0) + st.rate * p.expected end
+    for _, ing in ipairs(st.ingredients) do net[ing.key] = (net[ing.key] or 0) - st.rate * ing.amount end
+  end
+  for k in pairs(internal) do
+    if not C.is_fluid(k) and k ~= C.HEAT and (net[k] or 0) > 1e-12 then spill[k] = true end
+  end
   -- Every consumed fluid gets an input port (internal ones too, like items); outputs only for external products.
   local fluids_in, fluids_out = {}, {}
   for k in pairs(consumed) do if C.is_fluid(k) then fluids_in[#fluids_in + 1] = k end end
@@ -1136,6 +1146,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
     power = power,
     drain = drain,
     internal = internal,
+    spill = spill,
     cap = cap,
     inputs = consumed,
     max_power = total_power + drain,

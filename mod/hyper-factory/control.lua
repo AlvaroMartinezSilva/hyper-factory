@@ -18,6 +18,7 @@ script.on_configuration_changed(function()
   PT.refresh_all()
   -- Prototypes or mods may have changed: re-validate every plan against the current game (fail closed).
   F.recompile_all()
+  F.relayout_all()
   for _, player in pairs(game.players) do G.purge(player) end
   -- Saves before 0.8 had no plan library: keep the plan of every placed factory there.
   for _, f in pairs(storage.factories) do
@@ -263,6 +264,7 @@ script.on_event(defines.events.on_gui_closed, function(event)
   end
 end)
 script.on_event(defines.events.on_gui_click, G.on_click)
+script.on_event(defines.events.on_gui_text_changed, G.on_text)
 script.on_event(defines.events.on_gui_confirmed, M.on_text)
 script.on_event(defines.events.on_gui_selection_state_changed, M.on_text)
 script.on_event(defines.events.on_gui_elem_changed, M.on_elem)
@@ -332,7 +334,7 @@ remote.add_interface("hyper-factory", {
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
              progress = f.state and f.state.progress, last = f.last, reserve = f.state and f.state.reserve, plan = f.plan, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
-             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, plan_ref = f.plan_ref, size = F.size_of(f).name, paused = f.paused, export = f.export, exporter = f.exporter, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
+             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, plan_ref = f.plan_ref, size = F.size_of(f).name, paused = f.paused, export = F.exporting(f), exporter = f.exporter, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,
@@ -351,6 +353,9 @@ remote.add_interface("hyper-factory", {
   add_lines = function(id, specs, player_index) return F.add_lines(id, specs, player_index and game.get_player(player_index) or nil) end,
   remove_line = function(id, index) return F.remove_line(id, index) end,
   set_paused = function(id, paused) return F.set_paused(id, paused) end,
+  set_buffer = function(id, key, n) return F.set_buffer(id, key, n) end,
+  set_final = function(id, key) return F.set_final(id, key) end,
+  take_items = function(id, player_index) return F.take_equipment(id, game.get_player(player_index)) end,
   gui_click = function(element, player_index, shift) G.on_click({ element = element, player_index = player_index, shift = shift }) end,
   gui_elem = function(element, player_index) M.on_elem({ element = element, player_index = player_index }) end,
   gui_confirm = function(element, player_index)

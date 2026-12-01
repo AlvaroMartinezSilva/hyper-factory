@@ -85,3 +85,15 @@ The owner asked for the surplus of a factory's power equipment to reach the grid
 - The game does not let a script set an interface's output flow limit, so the grid can take the whole buffer in one tick; it takes only what its consumers use, so this does not waste energy.
 - Measured with real entities (`export`, `pyexport` tests): two radars at 600 kW run on a compressed boiler and steam engine, the network statistics show the factory supplying exactly what they use, and the coal burned matches the electricity exported plus the steam left in the internal buffer (over 1800 ticks: 9 coal, 36 MJ = 18 MJ exported + 18 MJ of steam still buffered; the buffer is bounded). A Py wind turbine (6 MW of wind) fed the same radars. Turning export off stops them.
 
+## ADR-012: Two inventories, the input a requester chest with fixed slots (2026-12-02)
+
+The owner wanted one input and one output (not a thousand chests), the original's slot filters, and robots filling the input with a single logistic request.
+
+- The building has two item entities: the input (whole footprint minus the east column) and the output (the east column). Fluid and heat ports stay separate and take selection priority; the building itself has the highest selection priority among item parts, so it can be mined and clicked.
+- The input is a `logistic-container` in requester mode (`hyper-factory-in-req-<n>`, 48 slots, `with_filters_and_bar`). A linked container cannot take logistic requests. The output stays a linked container with filters and bar.
+- `request_equipment` keeps one logistic section and the slot filters in step with the plan: missing machines (request = what is missing), then the items the machines consume (request = 2 stacks). Item i owns the next filtered slots; ingredients get the spare slots up to 20 stacks; the bar closes everything after them but five spare slots (renewable equipment and boilers still fit). With more items than slots it asks one stack each and leaves the slots unfiltered. It reapplies only when the list changes.
+- Saves with the old linked input: on configuration change `relayout` creates the requester and moves the old input's items into it (overflow is spilled). Not yet tried on a real old save.
+- The old construction-robot request proxy is gone; logistic robots deliver from provider chests.
+- Product limits (`f.buffer`) cap an item by what the output holds plus what waits to leave; for an item also used inside, `compiled.cap_out` limits only the surplus. The final product (`f.final`) is never limited. A step whose product has no room does not start, so it consumes nothing (back-pressure, ADR-007).
+- Renewable power equipment put in the input is registered automatically (`F.auto_renewables`); steam equipment keeps the form (the owner's choice).
+- A plan with accumulators only charges them from the grid (`E.update`, `result.stored`) when it is not exporting that update; the building's buffer grows by the accumulators' charge flow.

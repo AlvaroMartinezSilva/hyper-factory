@@ -68,7 +68,7 @@ script.on_event(defines.events.on_tick, function(e)
     player.selected = building
     remote.call(HF, "open_building", player.index)
     check(player.opened and player.opened.name == "hyper_factory_panel", "clicking the building opened its window")
-    check(info().ports == 16, "a small building has 16 item ports, got " .. info().ports)
+    check(info().ports == 2, "a building has one input and one output inventory, got " .. info().ports)
   elseif e.tick == 7 then
     local p = panel(player)
     check(has_text(p, "Empty building"), "empty building note: " .. serpent.line(texts(p)))
@@ -146,10 +146,10 @@ script.on_event(defines.events.on_tick, function(e)
     check(has_text(panel(player), "Empty building"), "the window shows the empty building")
     say("panel checks done")
 
-    -- Medium and large buildings have more ports and take the same plan.
+    -- Medium and large buildings are bigger but also have just the two item inventories.
     local med = remote.call(HF, "place", 1, { 40.5, 0.5 }, "player", nil, "hyper-factory-medium")
     local big = remote.call(HF, "place", 1, { 60.5, 0.5 }, "player", nil, "hyper-factory-large")
-    check(info(med).ports == 24 and info(big).ports == 32, "ports: medium " .. info(med).ports .. ", large " .. info(big).ports)
+    check(info(med).ports == 2 and info(big).ports == 2, "ports: medium " .. info(med).ports .. ", large " .. info(big).ports)
     check(info(med).size == "hyper-factory-medium", "medium size")
     local ok, err = remote.call(HF, "bind", med, storage.plan, player.index)
     check(ok, "bind on the medium building: " .. tostring(err))
