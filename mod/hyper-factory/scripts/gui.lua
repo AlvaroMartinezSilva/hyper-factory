@@ -165,8 +165,14 @@ function G.power_section(frame, f, id)
   if pw and last then
     local grid = watts(last.energy_grid or 0, last.dt)
     local made = watts((last.generated or 0) + (last.free_used or 0) + (last.reserve_used or 0), last.dt)
-    frame.add({ type = "label", caption = string.format("Last update: own power %.2f MW, from the grid %.2f MW, reserve %.1f MJ, lost %.2f MW",
-      made / 1e6, grid / 1e6, (f.state.reserve or 0) / 1e6, watts(last.energy_lost or 0, last.dt) / 1e6) })
+    frame.add({ type = "label", caption = string.format("Last update: own power %.2f MW, from the grid %.2f MW, to the grid %.2f MW, reserve %.1f MJ, lost %.2f MW",
+      made / 1e6, grid / 1e6, watts(last.exported or 0, last.dt) / 1e6, (f.state.reserve or 0) / 1e6, watts(last.energy_lost or 0, last.dt) / 1e6) })
+  end
+  if f.plan.power and #f.plan.power > 0 then
+    local b = frame.add({ type = "button", name = "hyper_factory_export", tags = { factory = id },
+      caption = f.export and "Export surplus power to the grid: ON" or "Export surplus power to the grid: OFF",
+      tooltip = "When on, what the factory's own power equipment makes beyond its needs goes to the electric network the building is connected to. Generators burn fuel only for the power the network actually takes." })
+    b.style.top_margin = 4
   end
   local note = frame.add({ type = "label", caption = "Add or remove power equipment in the plan library, then update this building to the new version." })
   note.style.font_color = MUTED
@@ -501,6 +507,10 @@ function G.on_click(event)
   elseif name == "hyper_factory_pause" then
     local f = storage.factories[el.tags.factory]
     if f then F.set_paused(el.tags.factory, not f.paused) end
+    G.open(player, el.tags.factory)
+  elseif name == "hyper_factory_export" then
+    local f = storage.factories[el.tags.factory]
+    if f then F.set_export(el.tags.factory, not f.export) end
     G.open(player, el.tags.factory)
   elseif name == "hyper_factory_open_management" then
     G.close(player)

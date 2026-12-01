@@ -50,7 +50,40 @@ local function factory(s)
     close_sound = data.raw["assembling-machine"]["assembling-machine-3"].close_sound,
   }
 end
-for _, s in ipairs(SIZES) do data:extend({ factory(s) }) end
+-- Power output: a hidden generator with the building's footprint (so the same poles reach it) that hands the
+-- grid the surplus of the factory's own power equipment when the factory exports. Its buffer and flow limit are
+-- set by the script each update; it holds only what the grid has not taken yet.
+local function power_output(s)
+  local half = s.size / 2
+  return {
+    type = "electric-energy-interface",
+    name = s.name .. "-power-output",
+    localised_name = { "", { "entity-name." .. s.name }, " (power export)" },
+    icon = "__hyper-factory__/graphics/icons/factory.png",
+    icon_size = 64,
+    hidden = true,
+    flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "not-flammable", "placeable-off-grid" },
+    collision_box = { { -half + 0.1, -half + 0.1 }, { half - 0.1, half - 0.1 } },
+    collision_mask = { layers = {} },
+    selection_box = { { -0.1, -0.1 }, { 0.1, 0.1 } },
+    selectable_in_game = false,
+    max_health = 1000,
+    energy_source = {
+      type = "electric",
+      usage_priority = "secondary-output",
+      buffer_capacity = "1J",
+      input_flow_limit = "0W",
+      output_flow_limit = "100GW",
+      render_no_network_icon = false,
+      render_no_power_icon = false,
+    },
+    energy_production = "0W",
+    energy_usage = "0W",
+    gui_mode = "none",
+    picture = { filename = "__core__/graphics/empty.png", width = 1, height = 1 },
+  }
+end
+for _, s in ipairs(SIZES) do data:extend({ factory(s), power_output(s) }) end
 
 -- Item port: drawn as a flat plate with an arrow (graphics/ports, made by tools/make_port_sprites.py) instead of a
 -- chest. `art` is "<input|output>-<east|south>": inputs are on the west and north edges and outputs on the east and

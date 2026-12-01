@@ -547,6 +547,7 @@ function F.unbind(id, player)
   for _, c in ipairs(f.escrow or {}) do items[#items + 1] = c end
   f.escrow = {}
   request_equipment(f, nil, {})
+  F.exporter(f, false)
   f.plan, f.plan_ref, f.compiled, f.state, f.credit, f.fluid_stash, f.last, f.missing = nil, nil, nil, nil, nil, nil, nil, nil
   f.multiplier, f.target, f.paused = nil, nil, nil
   f.totals = { produced = {}, consumed = {} }
@@ -601,6 +602,31 @@ local function free_energy(surface, power, dt)
     end
   end
   return total
+end
+
+--- The factory's power output entity when it exports (made on demand), or nil (and removed) when it does not.
+function F.exporter(f, want)
+  local x = f.exporter
+  if want and f.entity and f.entity.valid then
+    if not (x and x.valid) then
+      x = f.entity.surface.create_entity({ name = f.entity.name .. "-power-output", position = f.entity.position, force = f.entity.force })
+      if x then x.destructible = false end
+      f.exporter = x
+    end
+    return x
+  end
+  if x and x.valid then x.destroy() end
+  f.exporter = nil
+  return nil
+end
+
+--- Export the surplus of the factory's own power equipment to the grid (on), or keep it inside (off).
+function F.set_export(id, on)
+  local f = storage.factories[id]
+  if not f then return false, "no factory" end
+  f.export = on and true or nil
+  if not on then F.exporter(f, false) end
+  return true
 end
 
 --- Simulate one interval for one factory.
@@ -672,7 +698,17 @@ function F.update(id, dt)
   end
   local pw = f.compiled.power
   local free = (pw and #pw.free > 0) and free_energy(e.surface, pw, dt) or 0
-  local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy, free = free })
+  -- Power export: the output holds at most one update of the factory's full power; the grid empties it, and the
+  -- room left is what the factory hands it next (generators burn only for what was taken).
+  local out = F.exporter(f, f.export and pw ~= nil)
+  local out_cap = out and ((pw.export_per_tick or 0) * dt + free) or 0
+  local room = out and math.max(0, out_cap - out.energy) or 0
+  local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy, free = free, export_room = room })
+  if out then
+    out.electric_buffer_size = math.max(1, out_cap, out.energy + r.exported)
+    out.energy = out.energy + r.exported
+    out.power_production = 0
+  end
 
   for k, n in pairs(r.consumed_external) do
     local name, quality = C.split(k)
@@ -728,6 +764,7 @@ function F.update(id, dt)
   if not en then en = { used = 0, grid = 0, free = 0, generated = 0, lost = 0 }; f.totals.energy = en end
   en.used = en.used + r.energy; en.grid = en.grid + r.energy_grid; en.free = en.free + free
   en.generated = en.generated + r.generated; en.lost = en.lost + r.energy_lost
+  en.exported = (en.exported or 0) + (r.exported or 0)
 
   local emitted = {}
   if r.energy > 0 then
@@ -752,7 +789,7 @@ function F.update(id, dt)
   else f.status = "waiting for input" end
   if warning and not next(r.crafts) then f.status = "wrong temperature: " .. warning end
   f.last = { energy = r.energy, energy_grid = r.energy_grid, generated = r.generated, free = free, free_used = r.free_used,
-             reserve_used = r.reserve_used, energy_lost = r.energy_lost, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts,
+             reserve_used = r.reserve_used, energy_lost = r.energy_lost, exported = r.exported, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts,
              produced = r.produced }
 end
 
@@ -815,6 +852,8 @@ local function give(items, target, surface, position, force)
 end
 
 local function destroy_ports(f)
+  if f.exporter and f.exporter.valid then f.exporter.destroy() end
+  f.exporter = nil
   for _, p in ipairs(f.ports or {}) do
     if p.valid then
       storage.port_owner[p.unit_number] = nil

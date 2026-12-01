@@ -75,3 +75,13 @@ The owner wants Super Factory's features working under Pyanodons, research inclu
 - Speed, consumption and pollution effects use the game's 20 % floor. Lines made before 0.9 have no stored effects and keep their numbers.
 - Super Factory has no labs, reactors or power export; Hyper Factory's power equipment (ADR-008) already goes further. Its construction requests are matched with an item request proxy on the input port.
 
+## ADR-011: Power export to the grid, per building, off by default (2026-12-01)
+
+The owner asked for the surplus of a factory's power equipment to reach the grid.
+
+- The building only consumes (a `secondary-input` interface), so each exporting factory gets a hidden `secondary-output` interface with the building's footprint, so the same poles reach it.
+- Its buffer holds at most one update of the factory's power: generators and accumulators at full flow plus what free sources made in that update. The room the grid emptied since the last update is the export demand of the next one. Free surplus goes to the grid first, then to the accumulators; accumulators discharge into it within their flow limit; generators run for what the grid took, no more. What has no room is lost, as before.
+- Off by default per building, so factories that did not ask for it keep their exact ledgers, and a factory never feeds its own building's buffer by surprise.
+- The game does not let a script set an interface's output flow limit, so the grid can take the whole buffer in one tick; it takes only what its consumers use, so this does not waste energy.
+- Measured with real entities (`export`, `pyexport` tests): two radars at 600 kW run on a compressed boiler and steam engine, the network statistics show the factory supplying exactly what they use, and the coal burned matches the electricity exported plus the steam left in the internal buffer (over 1800 ticks: 9 coal, 36 MJ = 18 MJ exported + 18 MJ of steam still buffered; the buffer is bounded). A Py wind turbine (6 MW of wind) fed the same radars. Turning export off stops them.
+

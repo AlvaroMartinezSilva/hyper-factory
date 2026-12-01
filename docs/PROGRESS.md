@@ -169,3 +169,8 @@ The owner asked for Super Factory's features working under Pyanodons, research i
 - **Pyanodons TURD** (`scripts/pytech.lua`): module effects, recipe replacements and machine replacements are read from `fp-integration-pyalienlife`, stored per force and polled every 300 ticks, since a TURD choice raises no event.
 - **Robot delivery**: an item request proxy on the input port asks construction robots for missing equipment (`request_equipment` in `factory.lua`).
 - Tests: `research` (recipe productivity and mining productivity researched and reversed after placement, plus a native measurement: 37 crafts gave 48 gears with 30 %), `pyresearch` (a Py moondrop greenhouse with its module: a TURD upgrade chosen after placement doubles the native speed, 0.5 to 1.0, and the factory follows), `robots` (two assembling machines delivered by robots from a storage chest).
+
+## 2026-12-01: 0.10.0, power export
+
+- **Export surplus power to the grid**, a per-building toggle in the Power tab (ADR-011): a hidden `secondary-output` interface per exporting building; the engine sends free surplus, accumulator discharge and on-demand generator output to it, up to the room the grid emptied (`snapshot.export_room`, `result.exported`); the ledger gains `exported`.
+- Tests with real entities: `export` (compressed boiler and steam engine powering two real radars, network statistics and coal ledger; off stops them) and `pyexport` (a compressed Py wind turbine powering them).

@@ -1027,7 +1027,10 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
     for _, level in ipairs(levels) do for j, idx in ipairs(level) do level[j] = idx + offset end end
     local slack = math.max(1, 2 * (pc.chain + pc.full_free))
     power = { levels = levels, chain = pc.chain, slack = slack, reserve_cap = pc.capacity + slack, capacity = pc.capacity,
-              charge_per_tick = pc.rate, discharge_per_tick = pc.rate, free = pc.free }
+              charge_per_tick = pc.rate, discharge_per_tick = pc.rate, free = pc.free,
+              -- J per tick the factory can hand the grid at most from generators and accumulators (free sources add
+              -- what they deliver).
+              export_per_tick = pc.chain + pc.rate }
     for _, st in ipairs(pc.steps) do
       for pollutant, v in pairs(st.pollution_per_craft or {}) do if v == 0 then st.pollution_per_craft[pollutant] = nil end end
     end

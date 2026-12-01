@@ -319,10 +319,12 @@ remote.add_interface("hyper-factory", {
     return { status = f.status, totals = f.totals, pool = f.state and f.state.pool, pending = f.state and f.state.pending,
              progress = f.state and f.state.progress, last = f.last, reserve = f.state and f.state.reserve, plan = f.plan, escrow = f.escrow,
              input = f.input, output = f.output, ports = #(f.ports or {}),
-             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, plan_ref = f.plan_ref, size = F.size_of(f).name, paused = f.paused, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
+             fluid_in = f.fluid_in, fluid_out = f.fluid_out, needs = f.missing, multiplier = f.multiplier, plan_ref = f.plan_ref, size = F.size_of(f).name, paused = f.paused, export = f.export, exporter = f.exporter, target = f.target, compiled = f.compiled, credit = f.credit, fluid_stash = f.fluid_stash, heat = f.heat,
              max_power = f.compiled and f.compiled.max_power }
   end,
   unpack = function(id) return F.unpack(id, nil) end,
+  -- Power export on or off: true or false, reason.
+  set_export = function(id, on) return F.set_export(id, on) end,
   -- Add power equipment to a factory: spec = { name, quality?, count, fuel?, fuel_fluid? }. Returns true or false, reason.
   add_power = function(id, spec, player_index) return F.add_power(id, spec, player_index and game.get_player(player_index) or nil) end,
   remove_power = function(id, index) return F.remove_power(id, index) end,

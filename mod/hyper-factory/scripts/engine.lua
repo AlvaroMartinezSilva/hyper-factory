@@ -213,8 +213,9 @@ end
 --           crafts = {[i]=n}, satisfaction = 0..1 }
 -- The caller must remove `consumed_external` from the input port and pay `energy_grid`.
 -- Energy order (docs/ENERGY_ENGINE.md): free sources, then the reserve (accumulators), then generator steps
--- (they burn only what is still needed), then the grid. Unused energy refills the reserve; what does not fit
--- is lost, never exported. Energy in = energy used + change of reserve + lost, exactly.
+-- (they burn only what is still needed), then the grid. With snapshot.export_room (power export on), surplus
+-- goes to the grid up to that room first, and generators also run for it. Unused energy refills the reserve;
+-- what does not fit is lost. Energy in = energy used + change of reserve + exported + lost, exactly.
 function E.update(compiled, state, dt, snapshot)
   local result = { consumed_external = {}, consumed = {}, produced = {}, crafts = {}, energy = 0, energy_grid = 0,
                    generated = 0, free_used = 0, reserve_used = 0, energy_lost = 0, satisfaction = 1 }
@@ -231,12 +232,19 @@ function E.update(compiled, state, dt, snapshot)
 
   local pw = compiled.power
   local internal = 0
+  -- Power export: J the grid took from the factory's power output since the last update (0 when not exporting).
+  -- Surplus goes to the grid first, then to the accumulators; generators also run for it (only what was taken).
+  local out_room = pw and max(0, snapshot.export_room or 0) or 0
+  result.exported = 0
   if pw then
     work = dry_work(compiled, state, dt, avail)   -- only what can really run decides how much to generate
     local need = drain + work
     local free = snapshot.free or 0
     local from_free = min(need, free)
     local surplus = free - from_free
+    local to_grid = min(surplus, out_room)
+    surplus, out_room = surplus - to_grid, out_room - to_grid
+    result.exported = to_grid
     local reserve = state.reserve or 0
     local slack = pw.slack or 0
     -- Surplus of free sources charges the reserve, up to its capacity and flow limit.
@@ -247,9 +255,14 @@ function E.update(compiled, state, dt, snapshot)
     local from_reserve = min(need, reserve, (pw.discharge_per_tick or 0) * dt + slack)
     reserve = reserve - from_reserve
     need = need - from_reserve
+    -- Accumulators also feed the grid, within their flow limit, like native ones.
+    local reserve_out = min(out_room, reserve, max(0, (pw.discharge_per_tick or 0) * dt + slack - from_reserve))
+    reserve, out_room = reserve - reserve_out, out_room - reserve_out
+    result.exported = result.exported + reserve_out
     state.reserve = reserve
-    result.free_used, result.reserve_used = from_free, from_reserve
+    result.free_used, result.reserve_used = from_free, from_reserve + reserve_out
     local made = 0
+    need = need + out_room   -- generators also cover what the grid still takes; the rest is exported below
     if need > EPS and (pw.chain or 0) > 0 then
       -- Generators run at the share of their full power that the remaining need asks for.
       local gf = min(1, need / (pw.chain * dt))
@@ -282,6 +295,8 @@ function E.update(compiled, state, dt, snapshot)
     local used = min(result.energy, internal)
     result.energy_grid = result.energy - used
     local leftover = internal - used
+    local to_grid = min(max(0, leftover), out_room)
+    leftover, result.exported = leftover - to_grid, result.exported + to_grid
     if leftover > 0 then
       local reserve = state.reserve or 0
       local back = min(leftover, max(0, pw.reserve_cap - reserve))
