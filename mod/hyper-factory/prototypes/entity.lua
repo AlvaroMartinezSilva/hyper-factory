@@ -217,6 +217,8 @@ local function request_port(name)
   p.use_exact_mode = true
   p.picture = { layers = { { filename = "__core__/graphics/empty.png", width = 1, height = 1 } } }
   p.animation = nil
+  p.robot_door = nil   -- the door animation is what drew the blue chest
+  p.trash_inventory_size = 0
   p.flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "placeable-off-grid", "not-flammable" }
   p.collision_mask = { layers = {} }
   p.selection_priority = 55
