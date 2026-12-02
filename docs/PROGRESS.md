@@ -203,3 +203,29 @@ The owner asked for Super Factory's features working under Pyanodons, research i
 - The building can be mined and clicked again (selection priority); mining no longer fails on fractional buffered items.
 
 - Fixed in the GUI: unique element names for the limit and star buttons (`burnloop` opened the window with several byproducts).
+
+### Offshore pumps (unreleased, after 0.10.1)
+- Offshore pumps were missing everywhere: Factory Planner's `impostor-<fluid>-pumped` / `-tile` lines were skipped in imports, and pumps could not be added by hand or compressed. They are now a step kind (`step.pumping = fluid`, pseudo recipe `pump:<fluid>`: 1 s, 60 units, pumping speed as crafting speed, like Factory Planner). Pumped fluids are inexhaustible. The vanilla 2.1 pump has no fixed fluid (it takes the fluid tile it stands on), so the line form has a "Fluid (pumps)" field; pumps with a fixed fluid ignore it. Pumps with no energy source (vanilla), electric (AAI) and burner pumps work.
+- Import: pump lines are compiled from the prototype (no machine on the hidden surface; no modules or beacons apply). Compressing built pumps takes the fluid they hold.
+- Boiler (`impostor-boil-*`) and electricity (generator) lines of Factory Planner now go to the plan's power list (boilers, steam engines and turbines, with the line's fuel and machine count), so they are simulated and returned like power equipment added by hand.
+- Research: labs are a step kind (`step.lab = { ingredients, time }`, pseudo recipe `research:<packs>@<time>`: the packs of one unit, no product). Factory Planner's `impostor-research-*` lines import as labs (speed and consumption from the lab's modules; labs with beacons are refused), and a hand-made line takes a lab plus a technology whose unit cost it works at. The factory feeds finished units to the force's current research (`research_progress`, with the force's lab productivity and the modules') only while that research costs exactly the same packs and unit time; otherwise the labs wait, keep their packs and the status reads "no matching research" (engine `state.blocked`). The packs can come from inside the plan, so a science factory can research by itself. Lab speed research is applied only when the API exposes it (`force.laboratory_speed_bonus`).
+- Still left out of an import (listed in the note): agricultural towers and rocket launches (`impostor-*`).
+- Test: `labs` scenario.
+- Test: `pumps` scenario.
+
+### Loaders and partial operation (unreleased, after 0.10.1)
+- **Loaders on the output port.** Vanilla loaders (and loader mods) did not unload the building's output port: the port
+  prototype lacked the `player-creation` flag, which loaders need to see a container. Added to `port()` (item ports only).
+  Found by bisecting against a vanilla linked chest; regression scenario `loaders` (a `loader-1x1` and a 2x1 `loader`).
+- **Partial operation.** A building short of machines no longer idles until it has every one: it runs each line at the
+  share of its machines it holds (`partial_shares` in `scripts/factory.lua`, `C.scale_partial` in the compiler), as long
+  as it has at least one of every kind (machines, modules, beacons, power equipment). The share of a line is the lowest
+  availability among the items it uses. So a plan sized for 33 furnaces runs with 2 of them, slower, and the status says
+  "running with the machines it has (slowest line at N%)". With all machines it behaves as before (multiplier x N).
+  If the reduced plan cannot be built (e.g. turbines without enough boilers) it waits as before. Scenario `partial`.
+- **Shared machines (alternating).** Lines of identical machines (same machine, per-machine speed and power, fuel) form a
+  group (`compiled.groups`). `E.rebalance` (engine.lua) lends the machines of a line held back by ingredients or output
+  room to the others of its group: the lender keeps what it really used plus a margin (at least a tenth of its own),
+  the rest split in proportion to machine count (`state.share[i]` multiplies a step's rate). A group never runs more
+  machines than it owns; no recipe-switch cost is modelled. Lines with other modules, quality or fuel do not share.
+  Unit test in `tests/engine_spec.lua`.

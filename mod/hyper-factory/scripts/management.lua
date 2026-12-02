@@ -248,18 +248,22 @@ local function forms(parent, plan_id)
   help.style.maximal_width = 500
   help.style.font_color = MUTED
   -- A table so each field has its title above it; the fields are still direct children of hf_line_form.
-  local form = parent.add({ type = "table", column_count = 6, name = "hf_line_form" })
+  local form = parent.add({ type = "table", column_count = 8, name = "hf_line_form" })
   form.style.horizontal_spacing = 12
-  for _, h in ipairs({ "1. Machine", "2. Recipe", "2. Ore (drills)", "3. How many", "4. Fuel", "" }) do
+  for _, h in ipairs({ "1. Machine", "2. Recipe", "2. Ore (drills)", "2. Fluid (pumps)", "2. Research (labs)", "3. How many", "4. Fuel", "" }) do
     form.add({ type = "label", caption = h }).style.font = "default-small"
   end
   form.add({ type = "choose-elem-button", name = "hf_line_machine", elem_type = "entity",
-    elem_filters = { { filter = "type", type = { "assembling-machine", "furnace", "mining-drill" } }, { filter = "hidden", invert = true, mode = "and" } },
-    tooltip = "Machine: crafting machine, furnace or mining drill" })
+    elem_filters = { { filter = "type", type = { "assembling-machine", "furnace", "mining-drill", "offshore-pump", "lab" } }, { filter = "hidden", invert = true, mode = "and" } },
+    tooltip = "Machine: crafting machine, furnace, mining drill, offshore pump or lab" })
   form.add({ type = "choose-elem-button", name = "hf_line_recipe", elem_type = "recipe", enabled = false,
     tooltip = "What the machine makes. Pick the machine first, then click a recipe in the list below it." })
   form.add({ type = "choose-elem-button", name = "hf_line_resource", elem_type = "entity", enabled = false,
     elem_filters = { { filter = "type", type = "resource" } }, tooltip = "Only for mining drills: the ore it mines" })
+  form.add({ type = "choose-elem-button", name = "hf_line_fluid", elem_type = "fluid", enabled = false,
+    tooltip = "Only for offshore pumps on fluid tiles: the fluid it pumps (pumps with a fixed fluid ignore it)" })
+  form.add({ type = "choose-elem-button", name = "hf_line_tech", elem_type = "technology", enabled = false,
+    tooltip = "Only for labs: a technology whose unit cost (packs and time) the lab works at. The factory feeds its research only while the force researches something with exactly that cost." })
   form.add({ type = "textfield", name = "hf_line_count", text = "1", numeric = true, allow_decimal = false, allow_negative = false,
     tooltip = "Number of machines in this line" }).style.width = 60
   form.add({ type = "choose-elem-button", name = "hf_line_fuel", elem_type = "item", enabled = false,
@@ -394,7 +398,7 @@ local function add_line(player, el)
   local machine = form["hf_line_machine"].elem_value
   if not machine then return false, "choose the machine first" end
   local spec = { machine = machine, count = tonumber(form["hf_line_count"].text) or 0,
-                 recipe = form["hf_line_recipe"].elem_value, resource = form["hf_line_resource"].elem_value,
+                 recipe = form["hf_line_recipe"].elem_value, resource = form["hf_line_resource"].elem_value, fluid = form["hf_line_fluid"].elem_value, research = form["hf_line_tech"].elem_value,
                  fuel = form["hf_line_fuel"].elem_value }
   local n, err = L.edit(player.force, el.tags.plan, function(p) return C.add_lines(p, { spec }, player.force) end)
   return n ~= nil, err
@@ -532,7 +536,7 @@ local function render_recipe_pick(form, player)
   if old then old.destroy() end
   local mname = form["hf_line_machine"].elem_value
   local proto = mname and prototypes.entity[mname]
-  if not proto or proto.type == "mining-drill" then return end
+  if not proto or proto.type == "mining-drill" or proto.type == "offshore-pump" or proto.type == "lab" then return end
   local list = machine_recipes(proto, player.force, all)
   local box = parent.add({ type = "flow", direction = "vertical", name = PICK, index = form.get_index_in_parent() + 1 })
   local head = box.add({ type = "flow", direction = "horizontal", name = "hf_recipe_head" })
@@ -591,11 +595,19 @@ function M.on_elem(event)
   local recipe, resource, fuel = form["hf_line_recipe"], form["hf_line_resource"], form["hf_line_fuel"]
   local proto = el.elem_value and prototypes.entity[el.elem_value]
   local drill = proto and proto.type == "mining-drill"
+  local pump = proto and proto.type == "offshore-pump"
+  local lab = proto and proto.type == "lab"
+  local tech = form["hf_line_tech"]
+  tech.enabled = lab or false
+  if not tech.enabled then tech.elem_value = nil end
+  local fluid = form["hf_line_fluid"]
+  fluid.enabled = pump and not C.pump_fluid(proto) or false
+  if not fluid.enabled then fluid.elem_value = nil end
   recipe.enabled = false   -- chosen from the list of researched recipes under the form
   resource.enabled = drill or false
-  if drill or not proto then recipe.elem_value = nil end
+  if drill or pump or lab or not proto then recipe.elem_value = nil end
   if not resource.enabled then resource.elem_value = nil end
-  if proto and not drill and recipe.elem_value then
+  if proto and not drill and not pump and not lab and recipe.elem_value then
     -- Keep the recipe only if the new machine can make it.
     local cats = {}
     for _, c in ipairs(keys(proto.crafting_categories)) do cats[c] = true end

@@ -196,6 +196,25 @@ T["long craft completes although one update never holds a whole craft of energy"
   ok(math.abs(energy - 6000) < 1e-6, "energy paid once per craft, got " .. energy)
 end
 
+T["machines of an idle line are lent to the line of the same group that has work"] = function()
+  local a = step(1 / 30, 0, { a = 1 }, { x = 1 }); a.count = 1
+  local b = step(1 / 30, 0, { b = 1 }, { y = 1 }); b.count = 1
+  local c = compile({ a, b }, {}, { x = 100, y = 100 })
+  c.groups = { { 1, 2 } }
+  local s = E.new_state(c)
+  local r
+  for _ = 1, 4 do r = E.update(c, s, 60, { inputs = { a = 100 }, energy = 0 }) end
+  eq(r.crafts[1], 4, "line A runs on both machines (2 crafts alone, 4 with B's machine)")
+  eq(r.crafts[2], nil)
+  -- B gets work again: it takes its machine back within a few updates, the group never exceeds its 2 machines.
+  local ca, cb
+  for _ = 1, 6 do
+    r = E.update(c, s, 60, { inputs = { a = 100, b = 100 }, energy = 0 })
+    ca, cb = r.crafts[1] or 0, r.crafts[2] or 0
+  end
+  ok(ca + cb <= 4 and cb >= 2, "both lines busy: " .. ca .. " + " .. cb)
+end
+
 local names = {}
 for k in pairs(T) do names[#names + 1] = k end
 table.sort(names)

@@ -108,7 +108,8 @@ local function port(name, tint, art)
   p.inventory_type = "with_filters_and_bar"
   p.gui_mode = "none"
   -- Inserters must be able to use the ports, so no "no-automated-item-*" flags.
-  p.flags = { "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "placeable-off-grid", "not-flammable" }
+  -- "player-creation" is what lets loaders (vanilla, miniloader ...) unload a port; without it they ignore it.
+  p.flags = { "placeable-player", "player-creation", "not-blueprintable", "not-deconstructable", "not-on-map", "not-upgradable", "placeable-off-grid", "not-flammable" }
   p.collision_box = { { -0.35, -0.35 }, { 0.35, 0.35 } }
   p.collision_mask = { layers = {} }
   p.selection_box = { { -0.5, -0.5 }, { 0.5, 0.5 } }

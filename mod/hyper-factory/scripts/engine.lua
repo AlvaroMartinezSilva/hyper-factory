@@ -78,8 +78,9 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result, r
   -- 1. What each step could do this update if nothing else limited it.
   for _, i in ipairs(level) do
     local st = steps[i]
-    local w = floor(state.progress[i] + st.rate * dt * f + EPS)
-    if round_up and f < 1 then w = math.ceil(state.progress[i] + st.rate * dt * f - EPS) end
+    local rate = st.rate * (state.share and state.share[i] or 1)   -- shared machines: see E.rebalance
+    local w = floor(state.progress[i] + rate * dt * f + EPS)
+    if round_up and f < 1 then w = math.ceil(state.progress[i] + rate * dt * f - EPS) end
     -- A step only works towards a craft it could finish: the ingredients and the room for one craft are there,
     -- like a native machine that starts a craft only with its ingredients in and its output not full.
     local ok = true
@@ -94,6 +95,8 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result, r
         if r < 1 then ok = false end
       end
     end
+    -- Steps the caller holds back (labs whose packs do not match the current research): they keep their packs.
+    if state.blocked and state.blocked[i] then ok = false; w = 0 end
     can_start[i] = ok
     want[i] = max(0, w)
   end
@@ -132,6 +135,12 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result, r
     end
   end
 
+  -- What held each step back before energy: its ingredients or output room (E.rebalance lends the machines of such a step).
+  if compiled.groups then
+    state.limit = state.limit or {}
+    for _, i in ipairs(level) do state.limit[i] = (not can_start[i]) or crafts[i] < want[i] end
+  end
+
   -- 3. Energy: only the work not yet paid for needs energy now. Progress carried from earlier updates was
   -- already paid, so a long craft (minutes, more energy than one update brings) still completes.
   for _, i in ipairs(level) do
@@ -144,11 +153,12 @@ local function run_level(compiled, state, level, dt, f, avail, budget, result, r
   for _, i in ipairs(level) do
     local st, n = steps[i], crafts[i]
     local old = state.progress[i]
-    local full = old + st.rate * dt * f
+    local rate = st.rate * (state.share and state.share[i] or 1)
+    local full = old + rate * dt * f
     local advance
     if n >= want[i] and n == floor(full + EPS) and (n > 0 or can_start[i]) then
       state.progress[i] = max(0, full - n)        -- unconstrained: keep partial work
-      advance = st.rate * dt * f
+      advance = rate * dt * f
     else
       state.progress[i] = (n > 0) and 0 or old     -- constrained: no banked time
       advance = n + state.progress[i] - old
@@ -199,7 +209,7 @@ end
 
 -- Copy of the mutable state, for a dry run that must not change the real one.
 local function clone_state(s)
-  local c = { progress = {}, frac = {}, pool = {}, pending = {} }
+  local c = { progress = {}, frac = {}, pool = {}, pending = {}, blocked = s.blocked, share = s.share }
   for i, v in pairs(s.progress) do c.progress[i] = v end
   for i, t in pairs(s.frac) do
     local n = {}
@@ -224,6 +234,35 @@ local function dry_work(compiled, state, dt, avail)
     run_level(compiled, ds, level, dt, 1, copy_avail, budget, dres)
   end
   return dres.energy
+end
+
+--- Machines shared between lines (compiled.groups: lines whose machines are identical). A machine can switch to the line
+-- that needs it, so the machines of a line held back by its ingredients or output room are lent to the others of its
+-- group: a lender keeps what it really used (plus a margin, at least a tenth of its own), the others split the rest in
+-- proportion to their machines. state.share[i] multiplies the rate of step i; it is recomputed after every update from
+-- state.limit, which run_level sets. A group never runs more machines than it owns.
+function E.rebalance(compiled, state, dt, f, result)
+  if f <= 0 then return end
+  state.share = state.share or {}
+  for _, group in ipairs(compiled.groups) do
+    local total, lent, want_n = 0, 0, 0
+    local lender = {}
+    for _, i in ipairs(group) do
+      local st = compiled.steps[i]
+      total = total + st.count
+      if state.limit and state.limit[i] then
+        local nominal = st.rate * dt * f
+        local used = nominal > 0 and ((result.crafts[i] or 0) / nominal) or 0
+        local m = min(1, max(0.1, used * 1.25))
+        lender[i] = m
+        lent = lent + m * st.count
+      else
+        want_n = want_n + st.count
+      end
+    end
+    local boost = want_n > 0 and (total - lent) / want_n or 1
+    for _, i in ipairs(group) do state.share[i] = lender[i] or boost end
+  end
 end
 
 --- Advance a factory by `dt` ticks.
@@ -313,6 +352,7 @@ function E.update(compiled, state, dt, snapshot)
   for _, level in ipairs(compiled.levels) do
     run_level(compiled, state, level, dt, f, avail, budget, result)
   end
+  if compiled.groups then E.rebalance(compiled, state, dt, f, result) end
 
   if pw then
     local used = min(result.energy, internal)

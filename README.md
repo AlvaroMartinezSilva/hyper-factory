@@ -65,7 +65,7 @@ Mining a building gives back an empty building item plus its machines, modules a
 
 These are rejected with a clear message and never simulated wrongly:
 - more than 12 input or 12 output fluids per plan (the large building; small and medium take 6 and 8);
-- Factory Planner research, mining and pumping lines (`impostor-*`), which are left out of an import with a note;
+- Factory Planner pseudo lines other than mining and offshore pumping (agricultural towers and rocket launches: `impostor-*`; boilers and generators become power equipment, research lines become labs that research the force's current technology when it costs the same packs and time), which are left out of an import with a note. Offshore pumps (`impostor-<fluid>-pumped` and `-tile`) are supported, in imports, hand-made lines and compressed pumps; the pumped fluid is treated as inexhaustible, like water tiles;
 - negative quality effects on machines that allow them (they count as 0, the default limit).
 
 These are not part of a factory; selected ones are left standing:

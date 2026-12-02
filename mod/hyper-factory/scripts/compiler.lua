@@ -163,15 +163,80 @@ function C.mining_recipe(resource_name)
            maximum_productivity = math.huge, emissions_multiplier = 1 }
 end
 
---- The recipe (or mining pseudo recipe) a plan step runs.
+-- Pumping: an offshore pump's cycle is a pseudo recipe like Factory Planner's ("impostor-<fluid>-pumped"): one second,
+-- 60 units of the fluid, no ingredients; the pump's pumping speed (units per tick) is its crafting speed.
+-- Water and other tile fluids are inexhaustible. Steps carry `pumping = fluid`.
+C.PUMP = "pump:"
+function C.pumping_recipe(fluid_name)
+  local fp = prototypes.fluid[fluid_name]
+  if not fp then return nil end
+  return { name = C.PUMP .. fluid_name, energy = 1, ingredients = {},
+           products = { { type = "fluid", name = fluid_name, amount = 60, temperature = fp.default_temperature } },
+           maximum_productivity = math.huge, emissions_multiplier = 1 }
+end
+
+local function blank_step(recipe, mining, proto, productivity, cons)
+  return { recipe = recipe, mining = mining, productivity = productivity, consumption = cons, speed = 0, power = 0, drain = 0,
+           progress = 0, machines = {}, count = 0, pollution_per_joule = {}, fuel_power = 0, pollution_per_tick = {} }
+end
+
+-- Research: a lab's cycle is one research unit, a pseudo recipe like Factory Planner's research lines
+-- ("impostor-research-<packs>-<ticks>"): the packs of one unit as ingredients (already divided by their science
+-- capacity), the unit time as craft time, no product. The factory feeds the units to the force's current research
+-- when that research costs exactly this (F.update); otherwise the labs wait and keep their packs.
+-- Steps carry `lab = { ingredients = { { name, amount } }, time = seconds }`.
+C.RESEARCH = "research:"
+function C.lab_recipe(lab)
+  local ings, names = {}, {}
+  for _, i in ipairs(lab.ingredients) do
+    if not prototypes.item[i.name] then return nil end
+    ings[#ings + 1] = { type = "item", name = i.name, amount = i.amount }
+    names[#names + 1] = i.name
+  end
+  if #ings == 0 or not (lab.time and lab.time > 0) then return nil end
+  return { name = C.RESEARCH .. table.concat(names, "+") .. "@" .. lab.time, energy = lab.time, ingredients = ings,
+           products = {}, maximum_productivity = math.huge, emissions_multiplier = 1 }
+end
+
+--- The cost of one unit of a technology as a lab step describes it, or nil when it uses no packs.
+function C.tech_unit(tech)
+  local ings = {}
+  for _, i in ipairs(tech.research_unit_ingredients or {}) do
+    local p = prototypes.item[i.name]
+    if not p then return nil end
+    local ok, cap = pcall(function() return p.get_durability("normal") end)
+    if not (ok and cap) then cap = (p.science_capacity or 1) * (prototypes.quality.normal.science_capacity_multiplier or 1) end
+    ings[#ings + 1] = { name = i.name, amount = i.amount / math.max(cap, 1e-9) }
+  end
+  if #ings == 0 then return nil end
+  return { ingredients = ings, time = (tech.research_unit_energy or 0) / 60 }
+end
+
+--- Whether the step's unit cost is the same as a technology's (names, amounts and unit time).
+function C.lab_matches(lab, tech)
+  local u = tech and C.tech_unit(tech)
+  if not u or #u.ingredients ~= #lab.ingredients or math.abs(u.time - lab.time) > 1e-6 then return false end
+  local want = {}
+  for _, i in ipairs(lab.ingredients) do want[i.name] = i.amount end
+  for _, i in ipairs(u.ingredients) do
+    if not want[i.name] or math.abs(want[i.name] - i.amount) > 1e-6 * math.max(1, i.amount) then return false end
+  end
+  return true
+end
+
+--- The recipe (or mining/pumping/research pseudo recipe) a plan step runs.
 function C.step_recipe(s)
+  if s.lab then return C.lab_recipe(s.lab) end
   if s.mining then return C.mining_recipe(s.mining) end
+  if s.pumping then return C.pumping_recipe(s.pumping) end
   return prototypes.recipe[s.recipe]
 end
 
 --- How a plan step is written in chat text.
 function C.step_tag(s)
   if s.mining then return "[entity=" .. s.mining .. "]" end
+  if s.pumping then return "[fluid=" .. s.pumping .. "]" end
+  if s.lab then return "[entity=" .. tostring(s.machine) .. "]" end
   return "[recipe=" .. s.recipe .. "]"
 end
 
@@ -227,11 +292,6 @@ local function add_energy(s, proto, fuel, cons, pbonus, rmult)
   return nil
 end
 
-local function blank_step(recipe, mining, proto, productivity, cons)
-  return { recipe = recipe, mining = mining, productivity = productivity, consumption = cons, speed = 0, power = 0, drain = 0,
-           progress = 0, machines = {}, count = 0, pollution_per_joule = {}, fuel_power = 0, pollution_per_tick = {} }
-end
-
 --- One mining drill's contribution (added to `into` when given). opts: speed, productivity, consumption, pollution_bonus.
 -- Returns the step, or nil and a reason.
 function C.drill_step(proto, resource, fuel, opts, into)
@@ -253,6 +313,55 @@ function C.drill_step(proto, resource, fuel, opts, into)
   s.speed = s.speed + (opts.speed or proto.mining_speed or 0)
   s.count = s.count + 1
   s.machines[proto.name] = (s.machines[proto.name] or 0) + 1
+  return s
+end
+
+--- One lab's contribution (added to `into` when given). opts: speed (bonus), consumption, productivity, pollution_bonus.
+function C.lab_step(proto, quality, lab, fuel, opts, into)
+  opts = opts or {}
+  if proto.type ~= "lab" then return nil, proto.name .. " is not a lab" end
+  if not C.lab_recipe(lab) then return nil, "unknown research pack or time" end
+  local cons = opts.consumption or 0
+  local s = into or blank_step(C.RESEARCH .. "lab", nil, proto, 0, cons)
+  s.lab = lab
+  s.lab_prod = opts.productivity or 0   -- module productivity: more research progress per unit
+  local err = add_energy(s, proto, fuel, cons, opts.pollution_bonus or 0, 1)
+  if err then return nil, err end
+  s.speed = s.speed + (proto.get_researching_speed(quality) or 0) * math.max(0.2, 1 + (opts.speed or 0))
+  s.count = s.count + 1
+  s.machines[proto.name] = (s.machines[proto.name] or 0) + 1
+  if s.speed <= 0 then return nil, "has no researching speed" end
+  return s
+end
+
+--- The fluid an offshore pump gives: its fixed fluid, else the one asked for (a fluid tile it stands on).
+function C.pump_fluid(proto)
+  local fb = proto.fluidbox_prototypes and proto.fluidbox_prototypes[1]
+  return fb and fb.filter and fb.filter.name or nil
+end
+
+--- One offshore pump's contribution (added to `into` when given). opts: speed (per tick), consumption, pollution_bonus.
+-- Returns the step, or nil and a reason.
+function C.pump_step(proto, quality, fluid, fuel, opts, into)
+  opts = opts or {}
+  local fixed = C.pump_fluid(proto)
+  fluid = fixed or fluid
+  if not fluid then return nil, "choose the fluid to pump" end
+  if not C.pumping_recipe(fluid) then return nil, "unknown fluid " .. tostring(fluid) end
+  if fixed and opts.fluid and opts.fluid ~= fixed then return nil, "only pumps " .. fixed end
+  local cons = opts.consumption or 0
+  local s = into or blank_step(C.PUMP .. fluid, nil, proto, 0, cons)
+  s.pumping = fluid
+  if proto.electric_energy_source_prototype or proto.burner_prototype then
+    local err = add_energy(s, proto, fuel, cons, opts.pollution_bonus or 0, 1)
+    if err then return nil, err end
+  elseif not proto.void_energy_source_prototype then
+    return nil, "has an energy source the factory cannot supply (only electric, burner and no-energy pumps)"
+  end
+  s.speed = s.speed + (opts.speed or proto.get_pumping_speed(quality) or 0)
+  s.count = s.count + 1
+  s.machines[proto.name] = (s.machines[proto.name] or 0) + 1
+  if s.speed <= 0 then return nil, "has no pumping speed" end
   return s
 end
 
@@ -290,10 +399,13 @@ function C.compile_entities(entities, force)
     end
   end
 
-  local selected, machines, beacons, powers, drills = {}, {}, {}, {}, {}
+  local selected, machines, beacons, powers, drills, pumps = {}, {}, {}, {}, {}, {}
   for _, e in pairs(entities) do
     if e.valid and e.force == force then
-      if e.type == "mining-drill" then
+      if e.type == "offshore-pump" then
+        pumps[#pumps + 1] = e
+        selected[e.unit_number] = true
+      elseif e.type == "mining-drill" then
         drills[#drills + 1] = e
         selected[e.unit_number] = true
       elseif e.type == "assembling-machine" or e.type == "furnace" then
@@ -308,7 +420,8 @@ function C.compile_entities(entities, force)
       end
     end
   end
-  if #machines == 0 and #powers == 0 and #drills == 0 then return nil, { "no assembling machines, furnaces, mining drills or power equipment selected" } end
+  if #machines == 0 and #powers == 0 and #drills == 0 and #pumps == 0 then return nil, { "no assembling machines, furnaces, mining drills, offshore pumps or power equipment selected" } end
+  table.sort(pumps, function(a, b) return a.unit_number < b.unit_number end)
   table.sort(machines, function(a, b) return a.unit_number < b.unit_number end)
   table.sort(drills, function(a, b) return a.unit_number < b.unit_number end)
   table.sort(beacons, function(a, b) return a.unit_number < b.unit_number end)
@@ -521,6 +634,50 @@ function C.compile_entities(entities, force)
     end
   end
 
+  -- Offshore pumps: the fixed fluid, or the fluid the pump holds (it stands on a fluid tile).
+  for _, e in ipairs(pumps) do
+    local proto = e.prototype
+    local item, item_count = placing_item(e)
+    local fluid = C.pump_fluid(proto)
+    if not fluid then
+      local fl = entity_fluids(e)[1]
+      fluid = fl and fl.name
+    end
+    local fuel
+    if proto.burner_prototype and e.burner then
+      local cb = e.burner.currently_burning
+      if cb then fuel = type(cb.name) == "string" and cb.name or cb.name.name end
+      if not fuel and e.burner.inventory then
+        for _, c in pairs(e.burner.inventory.get_contents()) do fuel = c.name break end
+      end
+      fuel = fuel or C.default_fuel(proto)
+    end
+    local qn = qname(e.quality)
+    local eff = e.effects or {}
+    if not item then fail(e, "cannot be placed from an item, so it cannot be returned")
+    elseif not fluid then fail(e, "has no fluid yet; let it pump once so the factory knows which fluid it gives")
+    else
+      local skey = "pump|" .. proto.name .. "|" .. qn .. "|" .. fluid .. "|" .. (fuel or "")
+      local s = steps[step_index[skey] or 0]
+      local step, err = C.pump_step(proto, e.quality, fluid, fuel, { speed = proto.get_pumping_speed(e.quality), consumption = eff.consumption or 0,
+        pollution_bonus = eff.pollution or 0 }, s)
+      if not step then fail(e, err)
+      else
+        if not s then
+          step.machine, step.fx, step.turd = proto.name, effects_of(e), PT.live_effects(force, proto.name)
+          steps[#steps + 1] = step; step_index[skey] = #steps
+        end
+        drill_count = drill_count + 1
+        add_item(escrow, escrow_index, item, qn, item_count)
+        if proto.burner_prototype and e.burner then
+          for _, inv in ipairs({ e.burner.inventory, e.burner.burnt_result_inventory }) do
+            if inv then for _, c in pairs(inv.get_contents()) do add_item(contents, contents_index, c.name, c.quality, c.count) end end
+          end
+        end
+      end
+    end
+  end
+
   for _, b in ipairs(beacons) do
     local item, item_count = placing_item(b)
     local elec = b.prototype.electric_energy_source_prototype
@@ -645,6 +802,33 @@ function C.scale_plan(plan, n)
   return out
 end
 
+--- A copy of the plan whose lines and power equipment run at a share (0..1] of their machines: sh = { steps = {[i] = share},
+-- power = {[i] = share} }. Used while a factory has only some of its machines (partial operation).
+function C.scale_partial(plan, sh)
+  local out = {}
+  for k, v in pairs(plan) do out[k] = v end
+  out.steps = {}
+  for i, st in ipairs(plan.steps) do
+    local share = sh.steps[i] or 1
+    if share < 1 then
+      local c = copy(st)
+      C.scale_step(c, share)
+      out.steps[i] = c
+    else
+      out.steps[i] = st
+    end
+  end
+  if plan.power then
+    out.power = {}
+    for i, spec in ipairs(plan.power) do
+      local c = copy(spec)
+      c.count = c.count * (sh.power[i] or 1)
+      out.power[i] = c
+    end
+  end
+  return out
+end
+
 local function power_key(s) return s.name .. "|" .. (s.quality or "normal") .. "|" .. (s.fuel or "") .. "|" .. (s.fuel_fluid or "") end
 
 local function escrow_add(plan, name, quality, count)
@@ -731,11 +915,19 @@ function C.add_lines(plan, specs, force)
       if not spec.resource then return nil, "choose the resource to mine" end
       local opts = { productivity = force and force.valid and force.mining_drill_productivity_bonus or 0 }
       step, err = C.drill_step(proto, spec.resource, spec.fuel or C.default_fuel(proto), opts)
+    elseif proto.type == "lab" then
+      local tech = spec.research and prototypes.technology[spec.research]
+      if not tech then return nil, "choose the technology whose cost the lab works at" end
+      local lab = C.tech_unit(tech)
+      if not lab then return nil, tech.name .. " costs no science packs" end
+      step, err = C.lab_step(proto, q, lab, spec.fuel or C.default_fuel(proto), {})
+    elseif proto.type == "offshore-pump" then
+      step, err = C.pump_step(proto, q, spec.fluid, spec.fuel or C.default_fuel(proto), { fluid = spec.fluid })
     elseif proto.type == "assembling-machine" or proto.type == "furnace" then
       if not spec.recipe then return nil, "choose the recipe to make" end
       step, err = C.crafter_step(proto, q, spec.recipe, spec.fuel or C.default_fuel(proto), force)
     else
-      return nil, proto.name .. " is not a crafting machine, furnace or mining drill"
+      return nil, proto.name .. " is not a crafting machine, furnace, mining drill, offshore pump or lab"
     end
     if not step then return nil, proto.name .. ": " .. err end
     -- No modules: research and Pyanodons TURD effects are applied when the plan is built (C.effective).
@@ -876,6 +1068,8 @@ function C.effective(s, force)
   if machine ~= s.machine then
     -- A TURD machine replacement: the same machines, rebuilt as the replacement (Pyanodons does that in the world).
     if s.mining then speed = speed * (b.mining_speed or 0) / math.max(1e-9, a.mining_speed or 0)
+    elseif s.lab then speed = speed * (b.get_researching_speed() or 0) / math.max(1e-9, a.get_researching_speed() or 0)
+    elseif s.pumping then speed = speed * (b.get_pumping_speed() or 0) / math.max(1e-9, a.get_pumping_speed() or 0)
     else speed = speed * (b.get_crafting_speed() or 0) / math.max(1e-9, a.get_crafting_speed() or 0) end
     cons = cons * (b.energy_usage or 0) / math.max(1e-9, a.energy_usage or 0)
     local ea, eb = a.electric_energy_source_prototype, b.electric_energy_source_prototype
@@ -883,6 +1077,10 @@ function C.effective(s, force)
     c.machine = machine
   end
   c.speed = (s.speed or 0) * speed
+  if s.lab then
+    local ok, bonus = pcall(function() return force.laboratory_speed_bonus end)
+    if ok and bonus then c.speed = c.speed * (1 + bonus) end
+  end
   for _, k in ipairs({ "power", "fuel_power", "heat_power" }) do if s[k] then c[k] = s[k] * cons end end
   for p, v in pairs(s.pollution_per_tick or {}) do c.pollution_per_tick[p] = v * cons * poll end
   for p, v in pairs(s.pollution_per_joule or {}) do c.pollution_per_joule[p] = v * poll end
@@ -890,6 +1088,11 @@ function C.effective(s, force)
   if s.mining then
     if b.uses_force_mining_productivity_bonus ~= false then research = force.mining_drill_productivity_bonus or 0 end
     c.productivity = math.max(0, new.productivity) + research
+  elseif s.pumping then
+    c.productivity = 0
+  elseif s.lab then
+    -- Lab productivity (research) is applied to the research progress by the factory, not to products.
+    c.productivity = 0
   else
     -- A TURD recipe replacement: machines that ran the old recipe run the new one (only assembling machines,
     -- as in Pyanodons, and only when the machine can make it).
@@ -954,7 +1157,13 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
     local rate = s.speed / (r.energy * 60)
     if rate <= 0 then return nil, "recipe " .. s.recipe .. " has no crafting speed" end
     local power = s.power * surcharge
-    local st = { rate = rate, energy_per_craft = power / rate, ingredients = {}, products = {}, recipe = s.recipe }
+    local st = { rate = rate, energy_per_craft = power / rate, ingredients = {}, products = {}, recipe = s.recipe,
+                lab = s.lab, lab_prod = s.lab_prod }
+    if (s.count or 0) > 0 and s.machine then
+      -- Lines of identical machines share them (engine.lua E.rebalance): same machine, speed, power and fuel per machine.
+      st.count = s.count
+      st.gkey = string.format("%s|%.6f|%.6f|%s|%s", s.machine, s.speed / s.count, s.power / s.count, tostring(s.fuel), tostring(s.fuel_fluid))
+    end
     local rq = s.quality or "normal"
     if not prototypes.quality[rq] then return nil, "quality " .. rq .. " no longer exists" end
     local spread = C.quality_spread(rq, s.quality_effect or 0, unlocked)
@@ -1083,6 +1292,12 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   -- Power equipment: generator steps run before the consumers (engine.lua); solar and accumulators are
   -- described for the factory, which supplies the free energy each update.
   local recipe_levels = engine.levels(steps)
+  local gmap, groups = {}, {}
+  for i, st in ipairs(steps) do
+    if st.gkey then gmap[st.gkey] = gmap[st.gkey] or {}; table.insert(gmap[st.gkey], i) end
+  end
+  for _, g in pairs(gmap) do if #g > 1 then groups[#groups + 1] = g end end
+  table.sort(groups, function(a, b) return a[1] < b[1] end)
   local power
   if plan.power and #plan.power > 0 then
     local ctx = { consumed = consumed, produced = produced, flow = flow, biggest = biggest, temps = temps,
@@ -1143,6 +1358,7 @@ function C.build(plan, dt, buffer_intervals, surcharge_pct, force)
   local compiled = {
     steps = steps,
     levels = recipe_levels,
+    groups = #groups > 0 and groups or nil,
     power = power,
     drain = drain,
     internal = internal,

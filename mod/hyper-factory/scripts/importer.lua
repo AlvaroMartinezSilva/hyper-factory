@@ -10,6 +10,7 @@
 -- the hidden surface is kept, and items used there to start furnaces never reach the factory.
 
 local C = require("scripts.compiler")
+local P = require("scripts.power")
 
 local I = {}
 local SURFACE = "hyper-factory-scratch"
@@ -70,7 +71,21 @@ local function spec_of(l)
   -- Factory Planner's mining lines are pseudo recipes named "impostor-<resource>".
   local res = s.recipe:match("^impostor%-(.+)$")
   local rp = res and prototypes.entity[res]
-  if rp and rp.type == "resource" then
+  local pumped = s.recipe:match("^impostor%-(.+)%-pumped$") or s.recipe:match("^impostor%-(.+)%-tile$")
+  if s.recipe:find("^impostor%-research%-") then
+    -- A research line: the packs of one unit and the unit time, as Factory Planner computed them.
+    if prototypes.entity[s.machine].type ~= "lab" then return nil, s.machine .. " is not a lab" end
+    local ings = {}
+    for _, ing in ipairs(l.recipe.proto.ingredients or {}) do
+      if ing.type == "item" then ings[#ings + 1] = { name = ing.name, amount = ing.amount } end
+    end
+    s.lab = { ingredients = ings, time = l.recipe.proto.energy }
+    if not C.lab_recipe(s.lab) then return nil, "research line " .. s.recipe .. " has no packs or time" end
+  elseif pumped and prototypes.fluid[pumped] then
+    -- Offshore pumps ("impostor-<fluid>-pumped" for fixed fluids, "-tile" for fluid tiles): no ingredients.
+    if prototypes.entity[s.machine].type ~= "offshore-pump" then return nil, s.machine .. " is not an offshore pump" end
+    s.fluid = pumped
+  elseif rp and rp.type == "resource" then
     if prototypes.entity[s.machine].type ~= "mining-drill" then return nil, s.machine .. " is not a mining drill" end
     s.resource = res
   elseif not prototypes.recipe[s.recipe] then
@@ -117,6 +132,27 @@ end
 
 local function build_line(s, spec, x, y, force)
   local proto = prototypes.entity[spec.machine]
+  if spec.lab then
+    -- A lab needs no machine in the world either: speed, productivity and consumption come from its modules.
+    if spec.beacon then return nil, "labs with beacons are not supported yet" end
+    local fx = { speed = 0, productivity = 0, consumption = 0, pollution = 0 }
+    for _, m in ipairs(spec.modules) do
+      local ip = prototypes.item[m.name]
+      for k in pairs(fx) do fx[k] = fx[k] + ((ip and ip.module_effects and ip.module_effects[k]) or 0) * m.count end
+    end
+    local fuel = spec.fuel and spec.fuel.name or C.default_fuel(proto)
+    local step, err = C.lab_step(proto, spec.quality, spec.lab, fuel, { speed = fx.speed, productivity = fx.productivity,
+      consumption = fx.consumption, pollution_bonus = fx.pollution })
+    if not step then return nil, err end
+    return { spec = spec, beacons = {}, field = {}, step = step, fx = fx }, nil
+  end
+  if spec.fluid then
+    -- A pump needs no machine in the world: it is compiled from its prototype (no modules, no beacons).
+    local fuel = spec.fuel and spec.fuel.name or C.default_fuel(proto)
+    local step, err = C.pump_step(proto, spec.quality, spec.fluid, fuel, {})
+    if not step then return nil, err end
+    return { spec = spec, beacons = {}, field = {}, step = step }, nil
+  end
   local field = {}
   if spec.resource then
     -- A patch of the resource under the whole mining area, so the drill has a mining target like a real one.
@@ -201,7 +237,16 @@ local function finish(job)
     if n >= 1 then
       local ents = { b.machine }
       for _, x in ipairs(b.beacons) do ents[#ents + 1] = x end
-      local part, errs = C.compile_entities(ents, force)
+      local part, errs
+      if b.step then
+        local st = b.step
+        local fx = b.fx or {}
+        st.machine, st.fx, st.turd = spec.machine, { speed = fx.speed or 0, productivity = 0, consumption = fx.consumption or 0,
+          pollution = fx.pollution or 0, quality = 0 }, {}
+        part = { steps = { st }, beacon_power = 0 }
+      else
+        part, errs = C.compile_entities(ents, force)
+      end
       if not part then
         errors[#errors + 1] = string.format("line %d (%s): %s", i, spec.recipe, errs and errs[1] or "?")
       else
@@ -238,6 +283,23 @@ local function finish(job)
   cleanup(job)
   -- Blueprints of the factory list plan.escrow as what it needs.
   for _, c in ipairs(needs) do plan.escrow[#plan.escrow + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  -- Boilers and generators of the Factory Planner factory: power equipment, checked as a whole by the build below.
+  for _, pw in ipairs(job.powers or {}) do
+    local _, perr = P.check(pw)
+    if perr then errors[#errors + 1] = pw.name .. ": " .. perr
+    else
+      plan.power = plan.power or {}
+      plan.power[#plan.power + 1] = pw
+      plan.power_count = (plan.power_count or 0) + pw.count
+      local item, per = P.place_item(pw.name)
+      add_need(needs, index, item, pw.quality, pw.count * (per or 1))
+    end
+  end
+  for _, c in ipairs(needs) do
+    local found
+    for _, e in ipairs(plan.escrow) do if e.name == c.name and e.quality == c.quality then e.count = c.count found = true end end
+    if not found then plan.escrow[#plan.escrow + 1] = { name = c.name, quality = c.quality, count = c.count } end
+  end
   if #errors == 0 and #plan.steps == 0 then errors[1] = "the Factory Planner factory has no lines with machines" end
   if #errors > 0 then return nil, errors end
   local _, err = C.build(plan, 60, 4, 0, force)
@@ -256,12 +318,25 @@ function I.start(player)
   local lines = {}
   collect(packed.top_floor, lines)
   if #lines == 0 then return nil, "the Factory Planner factory has no lines" end
-  local specs, unsupported = {}, {}
+  local specs, unsupported, powers = {}, {}, {}
   for i, l in ipairs(lines) do
     local rname = l.recipe.proto.name
     local res = rname:match("^impostor%-(.+)$")
     local mining = res and prototypes.entity[res] and prototypes.entity[res].type == "resource"
-    if rname:find("^impostor%-") and not mining then
+    local pumping = (rname:match("^impostor%-(.+)%-pumped$") or rname:match("^impostor%-(.+)%-tile$")) ~= nil
+    local researching = rname:find("^impostor%-research%-") ~= nil
+    local m = l.machine
+    local mproto = m and prototypes.entity[m.proto.name]
+    local plant = mproto and P.TYPES[mproto.type] and mproto.type ~= "electric-energy-interface"
+    if rname:find("^impostor%-") and plant and (m.amount or 0) > 0 then
+      -- Factory Planner's boiler ("impostor-boil-...") and electricity lines are power equipment: they go to
+      -- the plan's power list, which the factory simulates from the prototypes (ADR-002).
+      local pw = { name = mproto.name, quality = qname(m.quality_proto), count = math.ceil(m.amount - 1e-6) }
+      if m.fuel and m.fuel.proto then
+        if prototypes.item[m.fuel.proto.name] then pw.fuel = m.fuel.proto.name else pw.fuel_fluid = m.fuel.proto.name end
+      end
+      powers[#powers + 1] = pw
+    elseif rname:find("^impostor%-") and not mining and not pumping and not researching then
       -- Factory Planner's pseudo recipes (mining, research, pumping...) have no prototype: skip them, say so.
       unsupported[#unsupported + 1] = (rname:gsub("^impostor%-", ""):sub(1, 40))
     else
@@ -270,13 +345,14 @@ function I.start(player)
       specs[#specs + 1] = spec
     end
   end
+  if #specs == 0 and #powers > 0 then return nil, "the Factory Planner factory has only power lines; add machines too" end
   if #specs == 0 then return nil, "the Factory Planner factory has no supported lines (only " .. table.concat(unsupported, ", ") .. ")" end
   local s = surface(player.force)
   storage.import_next = (storage.import_next or 0) + 1
   local id = storage.import_next
   -- Each job gets its own row of the hidden surface, so jobs never meet.
   local y = (id % 256) * 128
-  local job = { unsupported = unsupported, id = id, player_index = player.index, force = player.force, name = packed.name, built = {}, helpers = {}, tick = game.tick }
+  local job = { powers = powers, unsupported = unsupported, id = id, player_index = player.index, force = player.force, name = packed.name, built = {}, helpers = {}, tick = game.tick }
   for i = 1, #specs do s.request_to_generate_chunks({ (i - 1) * SPACING, y }, 1) end
   s.force_generate_chunk_requests()
   for i, spec in ipairs(specs) do
@@ -309,7 +385,10 @@ function I.on_tick(tick, done)
     for _, x in ipairs(job.helpers) do if x.valid and x.type == "electric-energy-interface" then x.energy = 1e11 end end
     for _, b in ipairs(job.built) do
       local e = b.machine
-      if not (e and e.valid) then failed = "a machine on the import surface was removed" break end
+      if b.step then
+        -- a pump compiled from its prototype: nothing to wait for
+      elseif not (e and e.valid) then failed = "a machine on the import surface was removed" break
+      else
       local hsrc = e.prototype.heat_energy_source_prototype
       if hsrc then e.temperature = hsrc.max_temperature or 1000 end
       if b.spec.resource then
@@ -326,6 +405,7 @@ function I.on_tick(tick, done)
         else
           ready = false
         end
+      end
       end
     end
     if failed or (not ready and tick - job.tick > TIMEOUT) then

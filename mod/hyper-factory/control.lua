@@ -123,7 +123,7 @@ end
 
 local function compressible(e, force)
   return e.valid and e.force == force and (e.type == "assembling-machine" or e.type == "furnace" or e.type == "mining-drill"
-    or e.type == "beacon" or P.wanted(e))
+    or e.type == "offshore-pump" or e.type == "beacon" or P.wanted(e))
 end
 
 --- Compress entities for the remote interface (tests): validate, take everything into escrow, remove the originals.
@@ -305,7 +305,7 @@ script.on_event("hyper-factory-management", function(event) open_management(even
 ---------------------------------------------------------------------------------------------------
 -- Remote interface (tests and other mods)
 
-local ALL_TYPES = { "assembling-machine", "furnace", "mining-drill", "beacon" }
+local ALL_TYPES = { "assembling-machine", "furnace", "mining-drill", "offshore-pump", "beacon" }
 for _, ty in ipairs(P.TYPE_LIST) do ALL_TYPES[#ALL_TYPES + 1] = ty end
 
 remote.add_interface("hyper-factory", {

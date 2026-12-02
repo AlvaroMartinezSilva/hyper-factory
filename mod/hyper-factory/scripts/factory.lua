@@ -160,6 +160,7 @@ local function compile(f)
   -- The output multiplier runs n copies of the plan's machines; it is never less than one copy here,
   -- so ports and buffers exist while the factory waits for its first machines.
   local plan = C.scale_plan(f.plan, math.max(1, f.multiplier or 1))
+  if f.frac then plan = C.scale_partial(plan, f.frac) end
   local compiled, err = C.build(plan, interval(), setting("hyper-factory-buffer-intervals"), setting("hyper-factory-energy-surcharge"), force)
   if not compiled then
     f.compiled = nil
@@ -178,6 +179,7 @@ local function compile(f)
     return
   end
   f.compiled = compiled
+  if f.state then f.state.share, f.state.limit = nil, nil end   -- machine shares follow the plan that was compiled
   if not f.state or #f.state.progress ~= #compiled.steps then
     local old = f.state
     f.state = engine.new_state(compiled)
@@ -475,6 +477,61 @@ local function request_equipment(f, inv_in, need)
   f.request_key = ok and sig or nil
 end
 
+-- Partial operation: a factory short of machines still runs, every line at the share of its machines it has (at least
+-- one of each kind is needed). Returns { steps = {[i] = share}, power = {[i] = share} } or nil when some line has none.
+local function partial_shares(f, per, have, target)
+  local function avail(k)
+    local want = (per[k] or 0) * target
+    if want <= 0 then return 1 end
+    return math.min(1, (have[k] or 0) / want)
+  end
+  local function item_of(name)
+    local proto = prototypes.entity[name]
+    local it = proto and proto.items_to_place_this and proto.items_to_place_this[1]
+    return it and it.name
+  end
+  local function machine_share(name, quality)
+    local item = item_of(name)
+    if not item then return 1 end
+    local share
+    for k in pairs(per) do
+      local n, q = C.split(k)
+      if n == item and (not quality or q == quality) then share = math.min(share or 1, avail(k)) end
+    end
+    return share or 1
+  end
+  local out = { steps = {}, power = {} }
+  for i, st in ipairs(f.plan.steps) do
+    local share = 1
+    for name in pairs(st.machines or { [st.machine or (st.spec and st.spec.machine) or "?"] = 1 }) do
+      share = math.min(share, machine_share(name, st.spec and st.spec.quality))
+    end
+    for k in pairs(st.modules or {}) do share = math.min(share, avail(k)) end
+    for _, b in ipairs(st.beacon_items or {}) do share = math.min(share, avail(C.key(b.name, b.quality))) end
+    if share <= 0 then return nil end
+    out.steps[i] = share
+  end
+  for i, pw in ipairs(f.plan.power or {}) do
+    local item = P.place_item(pw.name)
+    local share = 1
+    for k in pairs(per) do
+      local n, q = C.split(k)
+      if n == item and q == (pw.quality or "normal") then share = avail(k) end
+    end
+    if share <= 0 then return nil end
+    out.power[i] = share
+  end
+  return out
+end
+
+local function shares_key(sh)
+  if not sh then return "" end
+  local parts = {}
+  for i, v in ipairs(sh.steps) do parts[#parts + 1] = string.format("%.5f", v) end
+  for i, v in ipairs(sh.power) do parts[#parts + 1] = "p" .. string.format("%.5f", v) end
+  return table.concat(parts, ",")
+end
+
 --- Move equipment between the ports and escrow so the factory owns `target` copies of its machines:
 --- missing ones are taken from the input port, surplus ones go to the output port (or the ground). The
 --- factory then runs at the largest multiplier its escrow pays for. Returns the missing items as text.
@@ -523,15 +580,36 @@ function F.sync_equipment(f, inv_in, inv_out)
   end
   local active = target
   for k, n in pairs(per) do active = math.min(active, math.floor((have[k] or 0) / n)) end
-  if active ~= (f.multiplier or 1) then
+  local frac
+  if active < 1 and #missing > 0 then
+    frac = partial_shares(f, per, have, target)
+    if frac then active = target end
+  end
+  local fkey = shares_key(frac)
+  if active ~= (f.multiplier or 1) or fkey ~= (f.frac_key or "") then
     f.multiplier = active
-    if active >= 1 then compile(f) end
+    f.frac, f.frac_key = frac, fkey
+    if active >= 1 then
+      compile(f)
+      if not f.compiled and frac then
+        -- The reduced plan cannot be built (for example turbines without their boilers): wait for the machines instead.
+        f.frac, f.frac_key, f.multiplier = nil, "", 0
+      end
+    end
   end
   f.needs = nil
   f.missing = #missing > 0 and missing or nil
   if #missing > 0 then
     table.sort(missing)
-    f.status = (active >= 1 and ("running at x" .. active .. " of x" .. target .. "; needs ") or "needs machines in the input port: ")
+    local lead = "needs machines in the input port: "
+    if active >= 1 and f.frac then
+      local low = 1
+      for _, v in ipairs(f.frac.steps) do low = math.min(low, v) end
+      lead = string.format("running with the machines it has (slowest line at %d%%); needs ", math.floor(low * 100 + 0.5))
+    elseif active >= 1 then
+      lead = "running at x" .. active .. " of x" .. target .. "; needs "
+    end
+    f.status = (lead)
       .. table.concat(missing, " ")
     return missing
   end
@@ -826,6 +904,17 @@ function F.update(id, dt)
   local before = {}
   for i, p in pairs(f.state.progress) do before[i] = p end
   F.apply_buffers(f, inv_out)
+  -- Labs work only while the force researches something that costs exactly what they make units of.
+  local tech = e.force.current_research
+  local labs, lab_idle = false, true
+  f.state.blocked = nil
+  for i, st in ipairs(f.compiled.steps) do
+    if st.lab then
+      labs = true
+      if C.lab_matches(st.lab, tech) then lab_idle = false
+      else f.state.blocked = f.state.blocked or {}; f.state.blocked[i] = true end
+    end
+  end
   local r = engine.update(f.compiled, f.state, dt, { inputs = inputs, energy = e.energy, free = free, export_room = room })
   if out then
     out.electric_buffer_size = math.max(1, out_cap, out.energy + r.exported)
@@ -889,6 +978,20 @@ function F.update(id, dt)
   en.generated = en.generated + r.generated; en.lost = en.lost + r.energy_lost
   en.exported = (en.exported or 0) + (r.exported or 0)
 
+  -- Finished research units go to the current research (more with lab productivity, the force's and the modules').
+  if labs and tech then
+    local progress = 0
+    local ok, bonus = pcall(function() return e.force.laboratory_productivity_bonus end)
+    for i, n in pairs(r.crafts) do
+      local st = f.compiled.steps[i]
+      if st and st.lab and n > 0 then progress = progress + n * (1 + ((ok and bonus) or 0) + (st.lab_prod or 0)) end
+    end
+    if progress > 0 then
+      local units = math.max(1, tech.research_unit_count or 1)
+      e.force.research_progress = math.min(1, (e.force.research_progress or 0) + progress / units)
+    end
+  end
+
   local emitted = {}
   if r.energy > 0 then
     for pollutant, perj in pairs(f.compiled.pollution_per_joule) do emitted[pollutant] = r.energy * perj end
@@ -913,6 +1016,7 @@ function F.update(id, dt)
   elseif next(f.state.pending) then f.status = "output full"
   else f.status = "waiting for input" end
   if warning and not next(r.crafts) then f.status = "wrong temperature: " .. warning end
+  if labs and lab_idle and not crafted then f.status = "no matching research" end
   f.last = { energy = r.energy, energy_grid = r.energy_grid, generated = r.generated, free = free, free_used = r.free_used,
              reserve_used = r.reserve_used, energy_lost = r.energy_lost, exported = r.exported, dt = dt, satisfaction = r.satisfaction, crafts = r.crafts,
              produced = r.produced }
